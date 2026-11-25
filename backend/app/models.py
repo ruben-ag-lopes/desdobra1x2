@@ -92,6 +92,7 @@ Share = Annotated[float, Field(ge=0, le=1)]
 class DesdobramentoRequest(BaseModel):
     matches: list[MatchInput] = Field(max_length=MAX_MATCHES)
     n_apostas: int = Field(ge=1, le=MAX_APOSTAS)
+    apenas_probabilidades: bool = False  # quick check: the probabilities only, no bets
     concurso: str | None = None  # stored with the predictions (BigQuery), optional
     data_sorteio: date | None = None
     # User-scaled criteria of the trained models: 1 = default, 0 = ignore it, 2 = double it. Empty = defaults.
@@ -142,6 +143,7 @@ class UltimoSorteio(BaseModel):
     chave_extra: list[int] = []  # stars, dream number, lucky number...
     ordem_saida: list[int]
     premios: list[PrizeTier]
+    anterior: "UltimoSorteio | None" = None  # the draw before this one
 
 
 class TotobolaResultado(BaseModel):
@@ -158,6 +160,7 @@ class UltimoConcursoTotobola(BaseModel):
     data_concurso: date
     resultados: list[TotobolaResultado]
     premios: list[PrizeTier]
+    anterior: "UltimoConcursoTotobola | None" = None  # the contest before this one
 
 
 class NumberFrequency(BaseModel):
@@ -294,6 +297,7 @@ class UltimoBilhete(BaseModel):
     premios: list[BilhetePremio]
     sequencias_digitos: int  # 4 for Lotaria Clássica, 2 for Lotaria Popular
     sequencias: list[str]  # win when the ticket ends with one of them
+    anterior: "UltimoBilhete | None" = None  # the draw before this one
 
 
 class ConferirBilheteRequest(BaseModel):
@@ -320,6 +324,7 @@ class UltimoCodigo(BaseModel):
     data_sorteio: date
     codigos: list[str]  # every winning code; a ticket wins when its code is one of them
     premios: list[PrizeTier]
+    anterior: "UltimoCodigo | None" = None  # the draw before this one
 
 
 class ConferirCodigoRequest(BaseModel):

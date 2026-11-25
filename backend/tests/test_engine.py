@@ -7,7 +7,13 @@ from pydantic import ValidationError
 
 from app.models import DesdobramentoRequest, MatchInput, ResultProbabilities
 from app.scrapers import elo_ratings, team_stats
-from app.services.totobola_engine import _allocate_counts, _apply_double, _double_counts, _elo_probabilities
+from app.services.totobola_engine import (
+    _allocate_counts,
+    _apply_double,
+    _double_counts,
+    _elo_probabilities,
+    gerar_desdobramento,
+)
 
 
 def _probs(home: float, draw: float, away: float) -> ResultProbabilities:
@@ -73,6 +79,22 @@ class EloHeadToHeadTest(unittest.TestCase):
     def test_team_names_are_capped(self):
         with self.assertRaises(ValidationError):
             MatchInput(id="m", home_team="x" * 61, away_team="B", home_country="", away_country="")
+
+
+class ProbabilitiesOnlyTest(unittest.TestCase):
+    def _matches(self):
+        # Every game fixed by the user: no model or network needed, only the bet step is under test.
+        base = dict(home_country="", away_country="")
+        return [MatchInput(id=f"m{i}", home_team="A", away_team="B", fixed_results=["1"], **base) for i in range(3)]
+
+    def test_quick_check_skips_the_bets(self):
+        probs, apostas = gerar_desdobramento(self._matches(), 4, apenas_probabilidades=True)
+        self.assertEqual(len(probs), 3)
+        self.assertEqual(apostas, [])
+
+    def test_full_run_still_generates_the_bets(self):
+        _, apostas = gerar_desdobramento(self._matches(), 4)
+        self.assertEqual(len(apostas), 4)
 
 
 class DoubleTest(unittest.TestCase):

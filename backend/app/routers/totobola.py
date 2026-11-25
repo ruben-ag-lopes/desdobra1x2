@@ -63,7 +63,7 @@ def desdobramento(request: Request, req: DesdobramentoRequest, background: Backg
         raise HTTPException(status_code=400, detail="No matches provided")
 
     probabilities, apostas = totobola_engine.gerar_desdobramento(
-        req.matches, req.n_apostas, req.multiplicadores, req.pesos_antigos, req.bonus_casa
+        req.matches, req.n_apostas, req.multiplicadores, req.pesos_antigos, req.bonus_casa, req.apenas_probabilidades
     )
     background.add_task(bigquery.log_predictions, probabilities, req.concurso, req.data_sorteio)
     return DesdobramentoResponse(probabilities=probabilities, apostas=apostas)

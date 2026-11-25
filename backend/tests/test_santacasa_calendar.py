@@ -49,6 +49,21 @@ _SINGLE_VIEW_HTML = """
 <div class="currGame"><ul></ul></div>
 """
 
+_SUPER14_HTML = """
+<div class="currGame">
+  <ul><li><strong>1</strong>Marítimo-FC Porto<span><em>Jogo nº1</em><em>Marítimo-FC Porto</em><em>(Primeira Liga)</em></span></li></ul>
+</div>
+<div class="tbolaBtnBlock">
+  <div class="top">
+    <div class="result">
+      <span>ARSENAL</span>
+      <ul><li id="s_0_0_1">1</li><li id="s_0_0_X">X</li><li id="s_0_0_2">2</li></ul>
+      <span>MANCHESTER CITY </span>
+    </div>
+  </div>
+</div>
+"""
+
 
 def _response(html: str):
     class R:
@@ -97,6 +112,14 @@ class ContestMatchesTest(unittest.TestCase):
         self.assertEqual(fixtures[0].home_team, "SL Benfica")
         self.assertEqual(fixtures[0].away_team, "V. Guimarães")
         self.assertEqual(fixtures[0].competition, "Primeira Liga")
+
+    def test_super_14_is_the_last_fixture(self):
+        with patch("httpx.get", return_value=_response(_SUPER14_HTML)):
+            fixtures = sc._fetch_contest_matches("inline")
+
+        self.assertEqual(len(fixtures), 2)
+        self.assertEqual((fixtures[1].home_team, fixtures[1].away_team), ("ARSENAL", "MANCHESTER CITY"))
+        self.assertEqual(fixtures[1].competition, "Super 14")
 
     def test_listed_contest_posts_its_id_to_verdetalhe(self):
         with patch("httpx.post", return_value=_response(_SINGLE_VIEW_HTML)) as post:

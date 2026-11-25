@@ -112,8 +112,37 @@ def _prize_tiers(soup: BeautifulSoup) -> list[PrizeTier]:
     return premios
 
 
+def _com_anterior(url: str, parse, game: str):
+    """The newest draw plus the one before it, from the site's own "Consultar" dropdown.
+    If the older page fails, only the newest is shown: it must not hide the current draw."""
+    soup = _soup(url)
+    atual = parse(soup, game)
+    ids = _recent_contests(soup)
+    if len(ids) > 1:
+        try:
+            atual.anterior = parse(_soup(f"{url}?selectContest={ids[1]}"), game)
+        except Exception:
+            pass
+    return atual
+
+
 def _fetch_ultimo_sorteio(game: str) -> UltimoSorteio:
-    soup = _soup(_RESULT_URLS[game])
+    return _com_anterior(_RESULT_URLS[game], _ultimo_sorteio, game)
+
+
+def _fetch_ultimo_concurso_totobola(game: str) -> UltimoConcursoTotobola:
+    return _com_anterior(_TOTOBOLA_RESULT_URLS[game], _ultimo_concurso_totobola, game)
+
+
+def _fetch_ultimo_bilhete(game: str) -> UltimoBilhete:
+    return _com_anterior(_BILHETE_URLS[game], _ultimo_bilhete, game)
+
+
+def _fetch_ultimo_codigo(game: str) -> UltimoCodigo:
+    return _com_anterior(_CODIGO_URLS[game], _ultimo_codigo, game)
+
+
+def _ultimo_sorteio(soup: BeautifulSoup, game: str) -> UltimoSorteio:
     concurso, data_sorteio = _draw_info(soup)
     chave, chave_extra, ordem_saida = _winning_key(soup)
 
@@ -128,8 +157,7 @@ def _fetch_ultimo_sorteio(game: str) -> UltimoSorteio:
     )
 
 
-def _fetch_ultimo_concurso_totobola(game: str) -> UltimoConcursoTotobola:
-    soup = _soup(_TOTOBOLA_RESULT_URLS[game])
+def _ultimo_concurso_totobola(soup: BeautifulSoup, game: str) -> UltimoConcursoTotobola:
     concurso, data_concurso = _draw_info(soup)
 
     resultados = []
@@ -147,8 +175,7 @@ def _fetch_ultimo_concurso_totobola(game: str) -> UltimoConcursoTotobola:
     )
 
 
-def _fetch_ultimo_bilhete(game: str) -> UltimoBilhete:
-    soup = _soup(_BILHETE_URLS[game])
+def _ultimo_bilhete(soup: BeautifulSoup, game: str) -> UltimoBilhete:
     concurso, data_sorteio = _draw_info(soup)
 
     premios = []
@@ -173,8 +200,7 @@ def _fetch_ultimo_bilhete(game: str) -> UltimoBilhete:
     )
 
 
-def _fetch_ultimo_codigo(game: str) -> UltimoCodigo:
-    soup = _soup(_CODIGO_URLS[game])
+def _ultimo_codigo(soup: BeautifulSoup, game: str) -> UltimoCodigo:
     concurso, data_sorteio = _draw_info(soup)
 
     codigos = [li.get_text(strip=True) for li in soup.select("li[id^='code_']")]

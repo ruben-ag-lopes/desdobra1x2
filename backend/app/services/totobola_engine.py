@@ -334,6 +334,7 @@ def gerar_desdobramento(
     multipliers: dict[str, float] | None = None,
     legacy_weights: dict[str, float] | None = None,
     home_bonus: float | None = None,
+    apenas_probabilidades: bool = False,
 ) -> tuple[list[ResultProbabilities], list[list[Outcome]]]:
     to_predict = [m for m in matches if len(m.fixed_results) != 1]
     predicted = dict(
@@ -351,6 +352,9 @@ def gerar_desdobramento(
             probabilities.append(_apply_double(predicted[m.id], m.fixed_results))
         else:
             probabilities.append(predicted[m.id])
+
+    if apenas_probabilidades:
+        return probabilities, []
 
     per_match_sequences: list[list[Outcome]] = []
     for idx, p in enumerate(probabilities):

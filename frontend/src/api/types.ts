@@ -156,6 +156,7 @@ export interface UltimoSorteio {
   chave_extra: number[];
   ordem_saida: number[];
   premios: PrizeTier[];
+  anterior: UltimoSorteio | null; // the draw before this one
 }
 
 export interface TotobolaResultado {
@@ -181,6 +182,7 @@ export interface UltimoConcursoTotobola {
   data_concurso: string;
   resultados: TotobolaResultado[];
   premios: PrizeTier[];
+  anterior: UltimoConcursoTotobola | null; // the draw before this one
 }
 
 export interface NumberFrequency {
@@ -213,6 +215,7 @@ export interface UltimoBilhete {
   premios: BilhetePremio[];
   sequencias_digitos: number;
   sequencias: string[];
+  anterior: UltimoBilhete | null; // the draw before this one
 }
 
 export interface ConferirBilheteResponse {
@@ -229,6 +232,7 @@ export interface UltimoCodigo {
   data_sorteio: string;
   codigos: string[];
   premios: PrizeTier[];
+  anterior: UltimoCodigo | null; // the draw before this one
 }
 
 export interface ConferirCodigoResponse {

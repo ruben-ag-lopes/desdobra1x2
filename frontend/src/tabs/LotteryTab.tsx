@@ -20,11 +20,11 @@ function formatNumber(n: number): string {
   return n.toLocaleString("pt-PT");
 }
 
-function UltimoSorteioCard({ sorteio }: { sorteio: UltimoSorteio }) {
+function UltimoSorteioCard({ sorteio, anterior = false }: { sorteio: UltimoSorteio; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
       <h3>
-        Último sorteio: concurso {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
+        {anterior ? "Sorteio anterior" : "Último sorteio"}: concurso {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
       </h3>
       <p className="chave">
         <strong>Chave:</strong>
@@ -168,6 +168,7 @@ export function LotteryTab({ game, title }: Props) {
 
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
       {sorteio && <UltimoSorteioCard sorteio={sorteio} />}
+      {sorteio?.anterior && <UltimoSorteioCard sorteio={sorteio.anterior} anterior />}
       <ConferirAposta game={game} />
       {frequencia && <FrequenciaCard frequencia={frequencia} />}
     </div>

@@ -8,11 +8,11 @@ interface Props {
   title: string;
 }
 
-function UltimoCodigoCard({ sorteio }: { sorteio: UltimoCodigo }) {
+function UltimoCodigoCard({ sorteio, anterior = false }: { sorteio: UltimoCodigo; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
       <h3>
-        Último sorteio: {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
+        {anterior ? "Sorteio anterior" : "Último sorteio"}: {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
       </h3>
       <div className="table-scroll">
         <table className="prize-table">
@@ -88,6 +88,7 @@ export function CodigoTab({ game, title }: Props) {
       <h2>{title}</h2>
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
       {sorteio && <UltimoCodigoCard sorteio={sorteio} />}
+      {sorteio?.anterior && <UltimoCodigoCard sorteio={sorteio.anterior} anterior />}
 
       <section className="conferir">
         <h3>Conferir o meu código</h3>

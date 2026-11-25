@@ -46,6 +46,11 @@ def _parse_fixtures(soup: BeautifulSoup) -> list[FixtureInfo]:
         home, _, away = ems[1].partition("-")
         competition = ems[2].strip("() ") if len(ems) > 2 else ""
         fixtures.append(FixtureInfo(home_team=home.strip(), away_team=away.strip(), competition=competition))
+    # The Super 14 is a 14th game with its own 1/X/2, shown in a separate block.
+    for block in soup.select("div.tbolaBtnBlock"):
+        names = [span.get_text(strip=True) for span in block.select("div.result > span")]
+        if len(names) == 2 and all(names):
+            fixtures.append(FixtureInfo(home_team=names[0], away_team=names[1], competition="Super 14"))
     return fixtures
 
 

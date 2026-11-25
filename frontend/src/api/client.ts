@@ -58,6 +58,7 @@ export function postDesdobramento(
   n_apostas: number,
   draw?: { concurso: string; data_sorteio: string | null },
   criteria: Criteria = { multiplicadores: {}, pesosAntigos: {}, partilhas: {} },
+  apenasProbabilidades = false,
 ): Promise<DesdobramentoResponse> {
   return request("/api/totobola/desdobramento", {
     method: "POST",
@@ -68,6 +69,7 @@ export function postDesdobramento(
       data_sorteio: draw?.data_sorteio,
       multiplicadores: criteria.multiplicadores,
       pesos_antigos: criteria.pesosAntigos,
+      apenas_probabilidades: apenasProbabilidades,
     }),
   });
 }

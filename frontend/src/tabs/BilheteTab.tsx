@@ -9,10 +9,12 @@ interface Props {
   title: string;
 }
 
-function UltimoBilheteCard({ sorteio }: { sorteio: UltimoBilhete }) {
+function UltimoBilheteCard({ sorteio, anterior = false }: { sorteio: UltimoBilhete; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
-      <h3>Último sorteio: {sorteio.nome_sorteio}</h3>
+      <h3>
+        {anterior ? "Sorteio anterior" : "Último sorteio"}: {sorteio.nome_sorteio}
+      </h3>
       <p className="hint">
         Extração {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
       </p>
@@ -111,6 +113,7 @@ export function BilheteTab({ game, title }: Props) {
       <h2>{title}</h2>
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
       {sorteio && <UltimoBilheteCard sorteio={sorteio} />}
+      {sorteio?.anterior && <UltimoBilheteCard sorteio={sorteio.anterior} anterior />}
 
       <section className="conferir">
         <h3>Conferir o meu bilhete</h3>

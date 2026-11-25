@@ -1,19 +1,19 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { conferirAposta } from "../api/client";
 import type { ConferirResponse } from "../api/types";
 import { formatDate, mensagemErro } from "../format";
-import { montarAposta } from "./aposta";
+import { caixaCompleta, montarAposta } from "./aposta";
 import { Caixas } from "./Caixas";
 
 interface Props {
   game: "totoloto" | "euromilhoes" | "eurodreams";
 }
 
-// How many numbers and extra numbers each game has (the API checks them again).
+// How many numbers and extra numbers each game has, and the highest value of each (the API checks them again).
 const CONTAGEM = {
-  totoloto: { numeros: 5, extra: 1 },
-  euromilhoes: { numeros: 5, extra: 2 },
-  eurodreams: { numeros: 6, extra: 1 },
+  totoloto: { numeros: 5, extra: 1, max: 49, maxExtra: 13 },
+  euromilhoes: { numeros: 5, extra: 2, max: 50, maxExtra: 12 },
+  eurodreams: { numeros: 6, extra: 1, max: 40, maxExtra: 5 },
 };
 
 function Resultado({ r }: { r: ConferirResponse }) {
@@ -49,7 +49,8 @@ function Resultado({ r }: { r: ConferirResponse }) {
 }
 
 export function ConferirAposta({ game }: Props) {
-  const { numeros, extra } = CONTAGEM[game];
+  const { numeros, extra, max, maxExtra } = CONTAGEM[game];
+  const caixas = useRef<(HTMLInputElement | null)[]>([]);
   // One box per number: the main numbers first, then the extra ones.
   const [valores, setValores] = useState<string[]>(Array(numeros + extra).fill(""));
   const [resultado, setResultado] = useState<ConferirResponse | null>(null);
@@ -57,7 +58,12 @@ export function ConferirAposta({ game }: Props) {
   const [loading, setLoading] = useState(false);
 
   function mudar(i: number, valor: string) {
-    setValores(valores.map((v, j) => (j === i ? valor.replace(/\D/g, "").slice(0, 2) : v)));
+    const limpo = valor.replace(/\D/g, "").slice(0, 2);
+    setValores(valores.map((v, j) => (j === i ? limpo : v)));
+    // Moves on only while typing forward: correcting or deleting a box must not jump away from it.
+    if (limpo.length > valores[i].length && caixaCompleta(limpo, i >= numeros ? maxExtra : max)) {
+      caixas.current[i + 1]?.focus();
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -83,6 +89,9 @@ export function ConferirAposta({ game }: Props) {
           {valores.map((v, i) => (
             <input
               key={i}
+              ref={(el) => {
+                caixas.current[i] = el;
+              }}
               className={i >= numeros ? "caixa extra" : "caixa"}
               inputMode="numeric"
               value={v}
