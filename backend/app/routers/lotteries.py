@@ -38,6 +38,14 @@ def _fetch(fetch, game: str, what: str = "last draw"):
         raise HTTPException(status_code=502, detail=f"Failed to fetch {game}'s {what}: {e}") from e
 
 
+def _selecionar_sorteio(atual, concurso: str | None):
+    if concurso is None or atual.concurso == concurso:
+        return atual
+    if atual.anterior and atual.anterior.concurso == concurso:
+        return atual.anterior
+    raise HTTPException(status_code=409, detail="Concurso indisponível. Atualiza a página e confirma o concurso.")
+
+
 def _parse(parse, *args):
     """Run an input parser; a bad value from the visitor becomes a 400."""
     try:
@@ -84,7 +92,7 @@ def generate(game: str, req: LotteryGenerateRequest):
 def conferir(game: str, req: ConferirRequest):
     _check_game(game, VALID_GAMES)
     numeros, numeros_extra = _parse(conferencia.parse_aposta, game, req.aposta)
-    sorteio = _fetch(santacasa_results.get_ultimo_sorteio, game)
+    sorteio = _selecionar_sorteio(_fetch(santacasa_results.get_ultimo_sorteio, game), req.concurso)
     return conferencia.conferir(game, sorteio, numeros, numeros_extra)
 
 
@@ -100,7 +108,7 @@ def get_ultimo_bilhete(game: str, response: Response):
 def conferir_bilhete(game: str, req: ConferirBilheteRequest):
     _check_game(game, bilhete.BILHETE_GAMES)
     numero = _parse(bilhete.parse_bilhete, req.bilhete)
-    sorteio = _fetch(santacasa_results.get_ultimo_bilhete, game)
+    sorteio = _selecionar_sorteio(_fetch(santacasa_results.get_ultimo_bilhete, game), req.concurso)
     return bilhete.conferir_bilhete(sorteio, numero)
 
 
@@ -122,5 +130,5 @@ def get_ultimo_codigo(game: str, response: Response):
 def conferir_codigo(game: str, req: ConferirCodigoRequest):
     _check_game(game, codigo.CODIGO_GAMES)
     valor = _parse(codigo.parse_codigo, req.codigo)
-    sorteio = _fetch(santacasa_results.get_ultimo_codigo, game)
+    sorteio = _selecionar_sorteio(_fetch(santacasa_results.get_ultimo_codigo, game), req.concurso)
     return codigo.conferir_codigo(sorteio, valor)

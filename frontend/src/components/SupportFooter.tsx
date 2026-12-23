@@ -1,7 +1,10 @@
 import { SuggestionForm } from "./SuggestionForm";
 
-// Set in frontend/.env.local (see .env.example). Until then it points to the service's home page.
-const BUY_ME_A_COFFEE_URL = import.meta.env.VITE_BUYMEACOFFEE_URL ?? "https://www.buymeacoffee.com/";
+const apoios = [
+  ["Buy Me a Coffee", import.meta.env.VITE_BUYMEACOFFEE_URL],
+  ["Ko-fi", import.meta.env.VITE_KOFI_URL],
+  ["PayPal", import.meta.env.VITE_PAYPAL_URL],
+];
 
 export function SupportFooter() {
   return (
@@ -10,9 +13,16 @@ export function SupportFooter() {
         Ferramenta gratuita e independente. Joga com responsabilidade — maiores de 18 anos. ·{" "}
         <a href="/termos.html">Termos</a> · <a href="/privacidade.html">Privacidade</a> · <SuggestionForm />
       </p>
-      <a className="support-button" href={BUY_ME_A_COFFEE_URL} target="_blank" rel="noopener noreferrer">
-        ☕ Apoiar o projeto
-      </a>
+      <div className="apoios">
+        <strong>Apoiar o projeto</strong>
+        {apoios.map(([nome, url]) =>
+          url?.trim().startsWith("https://") ? (
+            <a key={nome} className="support-button" href={url.trim()} target="_blank" rel="noopener noreferrer">
+              {nome}
+            </a>
+          ) : null,
+        )}
+      </div>
     </footer>
   );
 }

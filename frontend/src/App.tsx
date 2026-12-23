@@ -1,3 +1,4 @@
+import { RaspadinhasTab } from "./tabs/RaspadinhasTab";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { useState } from "react";
@@ -21,6 +22,7 @@ const SANTA_CASA_GAMES = [
   { id: "lotaria_popular", label: "Lotaria Popular" },
   { id: "m1lhao", label: "M1lhão" },
   { id: "chuva_milionarios", label: "Chuva de Milionários" },
+  { id: "raspadinhas", label: "Raspadinhas" },
 ] as const;
 
 const OTHER_SPORTS = [
@@ -119,6 +121,7 @@ function App() {
         {active === "totobola_extra" && <TotobolaTab game="totobola_extra" title="Totobola Extra" />}
         {active === "futebol" && <FutebolTab />}
         {active === "desportos" && <SportTab name={OTHER_SPORTS.find((t) => t.id === sport)!.label} />}
+        {active === "raspadinhas" && <RaspadinhasTab />}
         {active === "totoloto" && <LotteryTab game="totoloto" title="Totoloto" />}
         {active === "euromilhoes" && <LotteryTab game="euromilhoes" title="Euromilhões" />}
         {active === "eurodreams" && <LotteryTab game="eurodreams" title="EuroDreams" />}

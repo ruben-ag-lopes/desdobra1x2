@@ -1,11 +1,13 @@
+import { SeletorConcurso } from "../components/SeletorConcurso";
 import { useRef, useState } from "react";
 import { conferirAposta } from "../api/client";
-import type { ConferirResponse } from "../api/types";
+import type { ConferirResponse, UltimoSorteio } from "../api/types";
 import { formatDate, mensagemErro } from "../format";
 import { caixaCompleta, montarAposta } from "./aposta";
 import { Caixas } from "./Caixas";
 
 interface Props {
+  sorteio: UltimoSorteio | null;
   game: "totoloto" | "euromilhoes" | "eurodreams";
 }
 
@@ -48,11 +50,13 @@ function Resultado({ r }: { r: ConferirResponse }) {
   );
 }
 
-export function ConferirAposta({ game }: Props) {
+export function ConferirAposta({ game, sorteio }: Props) {
   const { numeros, extra, max, maxExtra } = CONTAGEM[game];
   const caixas = useRef<(HTMLInputElement | null)[]>([]);
   // One box per number: the main numbers first, then the extra ones.
   const [valores, setValores] = useState<string[]>(Array(numeros + extra).fill(""));
+  const [escolha, setEscolha] = useState("");
+  const concurso = escolha || sorteio?.concurso;
   const [resultado, setResultado] = useState<ConferirResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -73,7 +77,7 @@ export function ConferirAposta({ game }: Props) {
     setError(null);
     setResultado(null);
     try {
-      setResultado(await conferirAposta(game, aposta));
+      setResultado(await conferirAposta(game, aposta, concurso));
     } catch (err) {
       setError(mensagemErro(err));
     } finally {
@@ -84,7 +88,14 @@ export function ConferirAposta({ game }: Props) {
   return (
     <section className="conferir">
       <h3>Conferir a minha aposta</h3>
-      <form onSubmit={handleSubmit}>
+      <form
+        onSubmit={handleSubmit}
+        onChange={() => {
+          setResultado(null);
+          setError(null);
+        }}
+      >
+        <SeletorConcurso sorteio={sorteio} valor={concurso} escolher={setEscolha} disabled={loading} />
         <div className="caixas entrada">
           {valores.map((v, i) => (
             <input
@@ -93,6 +104,7 @@ export function ConferirAposta({ game }: Props) {
                 caixas.current[i] = el;
               }}
               className={i >= numeros ? "caixa extra" : "caixa"}
+              disabled={loading}
               inputMode="numeric"
               value={v}
               onChange={(e) => mudar(i, e.target.value)}
@@ -102,7 +114,7 @@ export function ConferirAposta({ game }: Props) {
           ))}
         </div>
         <div className="controls">
-          <button type="submit" disabled={loading}>
+          <button type="submit" disabled={loading || !concurso}>
             {loading ? "A verificar..." : "Verificar"}
           </button>
         </div>

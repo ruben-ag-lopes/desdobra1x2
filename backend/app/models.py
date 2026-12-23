@@ -193,6 +193,7 @@ class LotteryGenerateResponse(BaseModel):
 
 
 class ConferirRequest(BaseModel):
+    concurso: str | None = Field(default=None, min_length=1, max_length=160)
     aposta: str = Field(min_length=1, max_length=100)  # "3 4 6 7 8 + 1", as the site writes a key
 
 
@@ -301,6 +302,7 @@ class UltimoBilhete(BaseModel):
 
 
 class ConferirBilheteRequest(BaseModel):
+    concurso: str | None = Field(default=None, min_length=1, max_length=160)
     bilhete: str = Field(min_length=1, max_length=20)
 
 
@@ -328,6 +330,7 @@ class UltimoCodigo(BaseModel):
 
 
 class ConferirCodigoRequest(BaseModel):
+    concurso: str | None = Field(default=None, min_length=1, max_length=160)
     codigo: str = Field(min_length=1, max_length=20)
 
 

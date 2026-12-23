@@ -117,10 +117,11 @@ export function generateLotteryTickets(
 export function conferirAposta(
   game: "totoloto" | "euromilhoes" | "eurodreams",
   aposta: string,
+  concurso?: string,
 ): Promise<ConferirResponse> {
   return request(`/api/lotteries/${game}/conferir`, {
     method: "POST",
-    body: JSON.stringify({ aposta }),
+    body: JSON.stringify({ aposta, concurso }),
   });
 }
 
@@ -130,10 +131,10 @@ export function getUltimoBilhete(game: TicketGame): Promise<UltimoBilhete> {
   return request(`/api/lotteries/${game}/ultimo-bilhete`);
 }
 
-export function conferirBilhete(game: TicketGame, bilhete: string): Promise<ConferirBilheteResponse> {
+export function conferirBilhete(game: TicketGame, bilhete: string, concurso?: string): Promise<ConferirBilheteResponse> {
   return request(`/api/lotteries/${game}/conferir-bilhete`, {
     method: "POST",
-    body: JSON.stringify({ bilhete }),
+    body: JSON.stringify({ bilhete, concurso }),
   });
 }
 
@@ -147,10 +148,10 @@ export function getUltimoCodigo(game: CodeGame): Promise<UltimoCodigo> {
   return request(`/api/lotteries/${game}/ultimo-codigo`);
 }
 
-export function conferirCodigo(game: CodeGame, codigo: string): Promise<ConferirCodigoResponse> {
+export function conferirCodigo(game: CodeGame, codigo: string, concurso?: string): Promise<ConferirCodigoResponse> {
   return request(`/api/lotteries/${game}/conferir-codigo`, {
     method: "POST",
-    body: JSON.stringify({ codigo }),
+    body: JSON.stringify({ codigo, concurso }),
   });
 }
 

@@ -272,6 +272,7 @@ body {
 }
 
 input,
+.seletor-concurso select,
 button {
   background: #1b2838;
   color: #e6edf3;
@@ -820,4 +821,41 @@ tr.double td {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+}
+
+.apoios {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.seletor-concurso {
+  display: grid;
+  gap: 4px;
+  max-width: 100%;
+  margin-bottom: 10px;
+}
+
+.seletor-concurso select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px;
+  font: inherit;
+}
+
+.noticia {
+  margin-top: 16px;
+  padding: 18px;
+  border-radius: 8px;
+  background: #102b28;
+  color: #e6edf3;
+  text-align: left;
+  border-left: 4px solid var(--game-accent);
+}
+
+.noticia h3,
+.noticia a {
+  color: #76e4c1;
+  font-weight: 600;
 }

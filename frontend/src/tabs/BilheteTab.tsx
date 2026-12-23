@@ -1,3 +1,4 @@
+import { SeletorConcurso } from "../components/SeletorConcurso";
 import { useEffect, useState } from "react";
 import { conferirBilhete, getUltimoBilhete, sugerirBilhete, type TicketGame } from "../api/client";
 import type { ConferirBilheteResponse, UltimoBilhete } from "../api/types";
@@ -47,7 +48,7 @@ function UltimoBilheteCard({ sorteio, anterior = false }: { sorteio: UltimoBilhe
   );
 }
 
-function ResultadoBilhete({ r, sequenciaDigitos }: { r: ConferirBilheteResponse; sequenciaDigitos: number }) {
+function ResultadoBilhete({ r }: { r: ConferirBilheteResponse }) {
   if (r.premio) {
     return (
       <h3>
@@ -58,7 +59,7 @@ function ResultadoBilhete({ r, sequenciaDigitos }: { r: ConferirBilheteResponse;
   if (r.sequencia) {
     return (
       <h3>
-        Tens uma sequência de {sequenciaDigitos} algarismos ({r.sequencia}). Confirma o valor no plano oficial de
+        Tens uma sequência de {r.sequencia.length} algarismos ({r.sequencia}). Confirma o valor no plano oficial de
         prémios.
       </h3>
     );
@@ -70,6 +71,8 @@ export function BilheteTab({ game, title }: Props) {
   const [sorteio, setSorteio] = useState<UltimoBilhete | null>(null);
   const [sorteioError, setSorteioError] = useState<string | null>(null);
   const [bilhete, setBilhete] = useState("");
+  const [escolha, setEscolha] = useState("");
+  const concurso = escolha || sorteio?.concurso;
   const [resultado, setResultado] = useState<ConferirBilheteResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -91,7 +94,7 @@ export function BilheteTab({ game, title }: Props) {
     setError(null);
     setResultado(null);
     try {
-      setResultado(await conferirBilhete(game, bilhete));
+      setResultado(await conferirBilhete(game, bilhete, concurso));
     } catch (err) {
       setError(mensagemErro(err));
     } finally {
@@ -117,11 +120,19 @@ export function BilheteTab({ game, title }: Props) {
 
       <section className="conferir">
         <h3>Conferir o meu bilhete</h3>
-        <form className="controls" onSubmit={handleConferir}>
+        <form
+          className="controls" onSubmit={handleConferir}
+          onChange={() => {
+            setResultado(null);
+            setError(null);
+          }}
+        >
+          <SeletorConcurso sorteio={sorteio} valor={concurso} escolher={setEscolha} disabled={loading} />
           <label>
             Bilhete:
             <input
               type="text"
+              disabled={loading}
               inputMode="numeric"
               value={bilhete}
               onChange={(e) => setBilhete(e.target.value)}
@@ -129,12 +140,17 @@ export function BilheteTab({ game, title }: Props) {
               required
             />
           </label>
-          <button type="submit" disabled={loading}>
+          <button type="submit" disabled={loading || !concurso}>
             {loading ? "A verificar..." : "Verificar"}
           </button>
         </form>
         {error && <p className="error">{error}</p>}
-        {resultado && sorteio && <ResultadoBilhete r={resultado} sequenciaDigitos={sorteio.sequencias_digitos} />}
+        {resultado && (
+          <div role="status">
+            <p>Extração {resultado.concurso} — {formatDate(resultado.data_sorteio)}</p>
+            <ResultadoBilhete r={resultado} />
+          </div>
+        )}
       </section>
 
       <section className="conferir">

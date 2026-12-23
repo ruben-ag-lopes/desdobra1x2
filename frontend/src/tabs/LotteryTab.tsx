@@ -169,7 +169,7 @@ export function LotteryTab({ game, title }: Props) {
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
       {sorteio && <UltimoSorteioCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoSorteioCard sorteio={sorteio.anterior} anterior />}
-      <ConferirAposta game={game} />
+      <ConferirAposta game={game} sorteio={sorteio} />
       {frequencia && <FrequenciaCard frequencia={frequencia} />}
     </div>
   );
