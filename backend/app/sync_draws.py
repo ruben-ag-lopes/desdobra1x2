@@ -80,7 +80,8 @@ def main():
     if options.historico:
         return recover_history()
     failed = []
-    for game, fetch, args in jobs(options.resultados):
+    # Priorizar resultados se a fonte demorar a responder ao calendário.
+    for game, fetch, args in sorted(jobs(options.resultados), key=lambda job: job[1].__module__ != results.__name__):
         try:
             item = fetch(*args)
             if getattr(item, "arquivado", False):

@@ -45,7 +45,7 @@ Abre http://localhost:5173 e consulta http://localhost:8000/docs. A opção `--e
 
 O projeto Neon `desdobra1x2` está em Frankfurt, no ramo `production`, base `neondb`. A tabela `sorteios` usa jogo e número normalizado com ano. O campo `resultado` contém os prémios. O utilizador `desdobra_sorteios` tem acesso de leitura, inserção e atualização. A ligação com pooling está em `backend/.env`, no segredo GitHub Actions `DATABASE_URL` e na variável de produção da Vercel com o mesmo nome. Mantém estas ligações privadas. Para mudar a ligação atualiza os três locais e volta a publicar na Vercel.
 
-O GitHub Actions executa `--resultados` diariamente de 15 em 15 minutos, das 19h30 às 23h00 inclusive, em `Europe/Lisbon`. Os 15 horários podem sofrer atrasos. A tarefa recolhe os dois resultados mais recentes de cada jogo. O calendário é atualizado pela aplicação e pela sincronização completa. Consulta [as execuções](https://github.com/ruben-ag-lopes/desdobra1x2/actions/workflows/sync-sorteios.yml) ou usa na raiz do projeto
+O GitHub Actions recolhe os dois resultados mais recentes de cada jogo de 15 em 15 minutos, das 19h30 às 23h00 inclusive, em `Europe/Lisbon`. A primeira execução inclui os calendários e jogos. As restantes usam `--resultados`. A interface lê primeiro a base de dados. Os 15 horários podem sofrer atrasos. Consulta [as execuções](https://github.com/ruben-ag-lopes/desdobra1x2/actions/workflows/sync-sorteios.yml) ou usa na raiz do projeto
 
 ```powershell
 gh run list --workflow sync-sorteios.yml -L 10

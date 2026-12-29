@@ -22,7 +22,7 @@ Set-Location backend
 
 O comando pode ser repetido. Para usar a ligação de `backend/.env` em PowerShell, na pasta `backend`, executa `.\venv\Scripts\python.exe -B -c "from dotenv import load_dotenv; import runpy; load_dotenv('.env', override=True); runpy.run_module('app.sync_draws', run_name='__main__')"`.
 
-A tarefa `.github/workflows/sync-sorteios.yml` usa o segredo `DATABASE_URL` do repositório e executa `python -m app.sync_draws --resultados`. Recolhe apenas resultados e prémios dos nove jogos, todos os dias de 15 em 15 minutos das 19h30 às 23h00, inclusive, no fuso `Europe/Lisbon`. São 15 horários diários com mudança automática da hora. O GitHub Actions pode atrasar execuções. Os calendários continuam a ser atualizados pela aplicação e pela sincronização completa.
+A tarefa `.github/workflows/sync-sorteios.yml` usa o segredo `DATABASE_URL` do repositório. Recolhe resultados e prémios dos nove jogos de 15 em 15 minutos das 19h30 às 23h00, inclusive, no fuso `Europe/Lisbon`. Às 19h30 executa a sincronização completa, incluindo calendários e jogos. Nos restantes horários usa `python -m app.sync_draws --resultados`. O GitHub Actions pode atrasar execuções.
 
 Verifica o histórico no separador Actions do GitHub. Para recuperar concursos mais antigos, executa `python -m app.sync_draws --historico` com a ligação definida. Este modo percorre os seletores da Santa Casa e atualiza os concursos disponíveis, incluindo os prémios. Uma interrupção prolongada pode deixar lacunas.
 
@@ -30,4 +30,4 @@ Verifica o histórico no separador Actions do GitHub. Para recuperar concursos m
 
 Usa `GET /api/sorteios/totobola_extra?limite=10` ou substitui o jogo pelo identificador usado na aplicação. O limite predefinido é 30 e o máximo é 100. Cada registo inclui `estado`, `calendario`, `jogos` e `resultado`, com os prémios em `resultado.premios`. Os dados ainda desconhecidos aparecem como `null`.
 
-Se a Santa Casa falhar, a aplicação pode apresentar o calendário guardado ainda em prazo e os dois resultados mais recentes disponíveis na base. A interface identifica a cópia e mostra a data. Para conferir prémios com dados guardados é obrigatório indicar o concurso completo. Sem calendário válido, a aplicação permite repetir o pedido ou introduzir os jogos à mão.
+A aplicação consulta primeiro a base de dados e mostra os concursos ainda em prazo e os dois resultados mais recentes disponíveis. O campo `arquivado` identifica a origem na API. Se faltarem dados, a aplicação tenta obter os dados da Santa Casa. Para conferir prémios com dados guardados é obrigatório indicar o concurso completo. Sem calendário válido, a aplicação permite repetir o pedido ou introduzir os jogos à mão.

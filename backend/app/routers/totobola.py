@@ -40,7 +40,6 @@ def get_matches(contest_id: str, response: Response):
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Failed to fetch contest matches: {e}") from e
-    cdn_cache(response, 900)
     return fixtures
 
 

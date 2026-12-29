@@ -2,7 +2,9 @@ name: Recolher resultados e prémios
 
 on:
   schedule:
-    - cron: '30,45 19 * * *'
+    - cron: '30 19 * * *'
+      timezone: Europe/Lisbon
+    - cron: '45 19 * * *'
       timezone: Europe/Lisbon
     - cron: '*/15 20-22 * * *'
       timezone: Europe/Lisbon
@@ -33,7 +35,12 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r requirements.txt
-      - name: Guardar resultados e prémios no PostgreSQL
+      - name: Atualizar concursos e resultados no PostgreSQL
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: python -m app.sync_draws --resultados
+        run: |
+          if [ "${{ github.event.schedule }}" = "30 19 * * *" ]; then
+            python -m app.sync_draws
+          else
+            python -m app.sync_draws --resultados
+          fi

@@ -85,6 +85,17 @@ def active(games):
     return [draw for row in rows if (draw := Draw.model_validate_json(row[0])).game in games]
 
 
+def read_available(read, *args):
+    """A sincronização consulta sempre a fonte. A interface privilegia os dados persistidos."""
+    if strict_writes.get():
+        return None
+    try:
+        return read(*args)
+    except Exception:
+        log.exception("Falha na leitura do arquivo de sorteios")
+        return None
+
+
 def fixtures(contest_id, items=None):
     with connection() as execute:
         rows = execute("""SELECT jogo,numero,jogos FROM sorteios

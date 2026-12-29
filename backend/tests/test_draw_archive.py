@@ -20,8 +20,7 @@ class ArchiveTest(unittest.TestCase):
             draws.save(UltimoSorteio(game="totoloto", concurso=f"{i + 1}/2026",
                        data_sorteio=f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}",
                        chave=[1] if i >= 5 else [2], ordem_saida=[], premios=[]))
-        with patch.object(santacasa_results._cache, "_store", {}):
-            frequency = santacasa_results.get_frequencia("totoloto")
+        frequency = santacasa_results.get_frequencia("totoloto")
         self.assertEqual(frequency.n_sorteios, 50)
         self.assertEqual(frequency.numeros[0].saidas, 50)
         self.assertEqual(frequency.numeros[1].saidas, 0)
@@ -64,8 +63,9 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(rows[0]["resultado"]["premios"][0]["valor"], "100 €")
         self.assertEqual(rows[0]["calendario"]["contest_id"], "123")
         self.assertEqual(rows[0]["estado"], "concluido")
-        with patch.object(results._result_cache, "_store", {}), patch("httpx.get", side_effect=httpx.ReadTimeout("timeout")):
+        with patch("httpx.get") as source:
             response = TestClient(app).get("/api/totobola/totobola_extra/ultimo-concurso")
+            source.assert_not_called()
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.json()["arquivado"])
             self.assertEqual(response.json()["anterior"]["concurso"], "52/2026")
@@ -73,7 +73,7 @@ class ArchiveTest(unittest.TestCase):
 
     @patch("httpx.get", side_effect=httpx.ReadTimeout("timeout"))
     @patch("httpx.post", side_effect=httpx.ReadTimeout("timeout"))
-    def test_timeout_and_expiry(self, *_):
+    def test_timeout_and_expiry(self, post, get):
         draws.save(self.draw)
         items = [FixtureInfo(home_team="A", away_team="B")]
         with patch.object(draws, "now", return_value="2027-01-01T10:00:00"):
@@ -81,9 +81,21 @@ class ArchiveTest(unittest.TestCase):
             response = TestClient(app).get("/api/totobola/draws")
             self.assertTrue(response.json()[0]["arquivado"])
             self.assertEqual(calendar.get_contest_matches("123"), items)
+            get.assert_not_called()
+            post.assert_not_called()
         with patch.object(draws, "now", return_value="2027-01-02T14:00:00"):
             self.assertEqual(draws.history(self.draw.game)[0]["estado"], "aguarda_resultado")
             with self.assertRaises(httpx.ReadTimeout):
                 calendar.get_totobola_draws()
             with self.assertRaises(httpx.ReadTimeout):
                 calendar.get_contest_matches("123")
+
+    @patch.object(draws, "now", return_value="2027-01-01T10:00:00")
+    def test_lottery_reads_updated_calendar_without_requesting_source(self, _):
+        draw = self.draw.model_copy(update={"game": "totoloto", "contest_id": None})
+        draws.save(draw)
+        with patch("httpx.get") as source:
+            self.assertEqual(calendar.get_lottery_draw("totoloto").concurso, draw.concurso)
+            draws.save(draw.model_copy(update={"concurso": "02/2027", "fecha_apostas": draw.fecha_apostas.replace(day=1)}))
+            self.assertEqual(calendar.get_lottery_draw("totoloto").concurso, "02/2027")
+            source.assert_not_called()

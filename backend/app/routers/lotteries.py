@@ -98,7 +98,6 @@ def get_frequencia(game: str, response: Response):
         return FrequenciaResponse(game=game, desde=rows[-1]["data_sorteio"], n_sorteios=len(rows), numeros=numeros)
     _check_game(game, VALID_GAMES)
     result = _fetch(santacasa_results.get_frequencia, game, "number frequency")
-    cdn_cache(response, 12 * 3600)
     return result
 
 

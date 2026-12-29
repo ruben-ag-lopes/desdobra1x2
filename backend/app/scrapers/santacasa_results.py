@@ -10,7 +10,6 @@ result would be silently wrong. The dropdown's own list is what the site itself 
 """
 
 import re
-import logging
 from datetime import date, datetime
 
 import httpx
@@ -30,7 +29,6 @@ from app.models import (
     UltimoSorteio,
 )
 
-_cache = TTLCache(ttl_seconds=24 * 3600)
 _result_cache = TTLCache(ttl_seconds=300)
 
 _RESULT_URLS = {
@@ -261,6 +259,10 @@ def _fetch_frequencia(game: str) -> FrequenciaResponse:
 
 
 def _archived_result(key, fetch, game, model):
+    saved = archive.read_available(archive.latest_results, game, model)
+    if saved:
+        return saved
+
     def load():
         result = fetch(game)
         if result.anterior:
@@ -269,16 +271,7 @@ def _archived_result(key, fetch, game, model):
             archive.save(result)
         return result
 
-    try:
-        return _result_cache.get_or_set(f"{key}:{game}", load)
-    except (httpx.HTTPError, ValueError, IndexError, AttributeError):
-        if archive.strict_writes.get():
-            raise
-        logging.warning("A consultar resultados guardados de %s", game)
-        saved = archive.latest_results(game, model)
-        if saved is None:
-            raise
-        return saved
+    return _result_cache.get_or_set(f"{key}:{game}", load)
 
 
 def get_ultimo_sorteio(game: str) -> UltimoSorteio:
@@ -310,7 +303,7 @@ def get_frequencia(game: str) -> FrequenciaResponse:
                 ))
             return FrequenciaResponse(game=game, desde=saved[-1]["data_sorteio"], n_sorteios=len(saved), numeros=numeros)
 
-    return _cache.get_or_set(f"frequencia:{game}", fetch)
+    return fetch()
 
 
 def get_ultimo_bilhete(game: str) -> UltimoBilhete:

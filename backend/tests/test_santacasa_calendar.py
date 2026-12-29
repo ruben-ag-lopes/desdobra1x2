@@ -136,7 +136,8 @@ class ContestMatchesTest(unittest.TestCase):
 
 
 class EmptyResultsAreNotCachedTest(unittest.TestCase):
-    def test_an_empty_answer_is_retried_instead_of_pinned_for_an_hour(self):
+    @patch.object(sc.archive, "active", return_value=[])
+    def test_an_empty_answer_is_retried_instead_of_pinned_for_an_hour(self, _):
         sc._cache._store.clear()
         with patch("httpx.get", return_value=_response("<p>empty</p>")) as get:
             self.assertEqual(sc.get_totobola_draws(), [])
