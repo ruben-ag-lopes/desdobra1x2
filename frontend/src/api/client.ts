@@ -37,6 +37,10 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return resp.json();
 }
 
+export function getCatalogoRaspadinhas(): Promise<typeof import("../tabs/catalogoRaspadinhas").catalogo> {
+  return request("/api/raspadinhas/catalogo");
+}
+
 export function getTotobolaDraws(): Promise<Draw[]> {
   return request("/api/totobola/draws");
 }

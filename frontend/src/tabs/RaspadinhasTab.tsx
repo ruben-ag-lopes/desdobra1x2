@@ -1,19 +1,46 @@
 import { useEffect, useState } from "react";
 import { noticiasRecentes } from "./raspadinhas";
+import { catalogo as inicial } from "./catalogoRaspadinhas";
+import { getCatalogoRaspadinhas } from "../api/client";
 
 const moeda = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const data = new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "Europe/Lisbon" });
 
 export function RaspadinhasTab() {
   const [agora, setAgora] = useState(() => new Date());
+  const [catalogo, setCatalogo] = useState(inicial);
   useEffect(() => {
+    let active = true;
+    getCatalogoRaspadinhas().then((atual) => {
+      if (active && atual.jogos.length && atual.consulta >= inicial.consulta) setCatalogo(atual);
+    }).catch(() => {
+      // Manter a lista datada incluída na aplicação.
+    });
     const timer = window.setInterval(() => setAgora(new Date()), 60000);
-    return () => window.clearInterval(timer);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, []);
   const artigos = noticiasRecentes(agora);
   return (
     <div className="tab-content">
-      <h2>Raspadinhas · Grandes prémios</h2>
+      <h2>Raspadinhas</h2>
+      <details className="raspadinhas-catalogo">
+        <summary>Raspadinhas disponíveis nos pontos de venda ({catalogo.jogos.length})</summary>
+        <p className="hint">
+          Lista consultada em {data.format(new Date(catalogo.consulta))}.{" "}
+          <a href={catalogo.fonte} target="_blank" rel="noopener noreferrer">Ver catálogo dos Jogos Santa Casa ↗</a>
+        </p>
+        <ul>
+          {catalogo.jogos.map((jogo) => (
+            <li key={jogo.numero}>
+              {jogo.nome} <span className="hint">· Jogo {jogo.numero}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <h3>Grandes prémios</h3>
       <p>Seleção de notícias sobre prémios de 10 000 € ou mais que saíram há menos de 60 dias.</p>
       <p className="hint">A lista é parcial. Os prémios anteriores não indicam onde vai sair o próximo.</p>
       {artigos.length === 0 && <p>Não há notícias selecionadas para este período.</p>}

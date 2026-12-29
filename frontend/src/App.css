@@ -844,6 +844,20 @@ tr.double td {
   font: inherit;
 }
 
+.raspadinhas-catalogo summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.raspadinhas-catalogo ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.6rem 1rem;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
 .noticia {
   margin-top: 16px;
   padding: 18px;

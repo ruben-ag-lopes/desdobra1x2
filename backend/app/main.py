@@ -73,6 +73,13 @@ def historico(jogo: str, limite: int = 30):
     return history(jogo, max(1, min(limite, 100)))
 
 
+@app.get("/api/raspadinhas/catalogo")
+def catalogo_raspadinhas():
+    from app.raspadinhas import ler_catalogo
+
+    return ler_catalogo()
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}

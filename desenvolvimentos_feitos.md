@@ -16,6 +16,16 @@ Atualizado em 29 de dezembro de 2026. A aplicação apresenta os Jogos Santa Cas
 
 Para acrescentar uma notícia, confirma na fonte a data do prémio, a publicação, o local, o valor, o preço, o nome e o endereço. Usa `null` se a notícia omitir o nome. A Boas Festas de Braga custou 5 €. Na Lousã só foi confirmado o preço de 3 €. Testa e publica a interface.
 
+Às 19h30 de Lisboa, a tarefa `raspadinhas` do GitHub Actions consulta [o catálogo oficial](https://www.jogossantacasa.pt/web/JogarLotInst/) e atualiza a tabela `catalogo_raspadinhas` na Neon. O site lê `/api/raspadinhas/catalogo` e tem uma lista inicial em `frontend/src/tabs/catalogoRaspadinhas.ts`. Uma falha na recolha preserva a última lista válida.
+
+Para instalar o catálogo numa nova base Neon, executa `backend/app/storage/catalogo_raspadinhas.sql` no SQL Editor com a conta proprietária. O ficheiro cria a tabela e concede ao utilizador da aplicação acesso de leitura e atualização.
+
+O resumo da execução apresenta os artigos encontrados no Google Notícias nos últimos 60 dias. Confirma os dados e elimina duplicados antes de editar `frontend/src/tabs/raspadinhas.ts`. Para repetir a pesquisa e atualizar o catálogo, executa na pasta `backend` com a ligação definida em `.env`.
+
+```powershell
+.\venv\Scripts\python.exe -m dotenv -f .env run --override -- .\venv\Scripts\python.exe -B -m app.raspadinhas
+```
+
 ## Personalizar os critérios
 
 1. Abre o Totobola ou o Totobola Extra e escolhe **Editar critérios**.
