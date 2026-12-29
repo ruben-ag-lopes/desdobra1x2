@@ -58,7 +58,8 @@ def _parse(parse, *args):
 def get_draw(game: str, response: Response):
     _check_game(game, VALID_GAMES)
     draw = _fetch(santacasa_calendar.get_lottery_draw, game, "draw")
-    cdn_cache(response, 900)
+    if draw and not draw.arquivado:
+        response.headers["Cache-Control"] = "public, max-age=0, s-maxage=60"
     return draw
 
 
@@ -66,7 +67,7 @@ def get_draw(game: str, response: Response):
 def get_ultimo_sorteio(game: str, response: Response):
     _check_game(game, VALID_GAMES)
     result = _fetch(santacasa_results.get_ultimo_sorteio, game)
-    cdn_cache(response, 12 * 3600)
+    cdn_cache(response, 120)
     return result
 
 
@@ -100,7 +101,7 @@ def conferir(game: str, req: ConferirRequest):
 def get_ultimo_bilhete(game: str, response: Response):
     _check_game(game, bilhete.BILHETE_GAMES)
     result = _fetch(santacasa_results.get_ultimo_bilhete, game)
-    cdn_cache(response, 12 * 3600)
+    cdn_cache(response, 120)
     return result
 
 
@@ -122,7 +123,7 @@ def sugerir_bilhete(game: str):
 def get_ultimo_codigo(game: str, response: Response):
     _check_game(game, codigo.CODIGO_GAMES)
     result = _fetch(santacasa_results.get_ultimo_codigo, game)
-    cdn_cache(response, 12 * 3600)
+    cdn_cache(response, 120)
     return result
 
 

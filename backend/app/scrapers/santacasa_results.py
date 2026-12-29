@@ -16,6 +16,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.cache import TTLCache
+from app.storage import draws as archive
 from app.models import (
     BilhetePremio,
     FrequenciaResponse,
@@ -29,6 +30,7 @@ from app.models import (
 )
 
 _cache = TTLCache(ttl_seconds=24 * 3600)
+_result_cache = TTLCache(ttl_seconds=300)
 
 _RESULT_URLS = {
     "totoloto": "https://www.jogossantacasa.pt/web/SCCartazResult/totolotoNew",
@@ -257,12 +259,24 @@ def _fetch_frequencia(game: str) -> FrequenciaResponse:
     return FrequenciaResponse(game=game, desde=draws[-1][1], n_sorteios=total, numeros=numeros)
 
 
+def _archived_result(key, fetch, game):
+    def load():
+        result = fetch(game)
+        if result.anterior:
+            archive.save(result.anterior, result)
+        else:
+            archive.save(result)
+        return result
+
+    return _result_cache.get_or_set(f"{key}:{game}", load)
+
+
 def get_ultimo_sorteio(game: str) -> UltimoSorteio:
-    return _cache.get_or_set(f"ultimo_sorteio:{game}", lambda: _fetch_ultimo_sorteio(game))
+    return _archived_result("ultimo_sorteio", _fetch_ultimo_sorteio, game)
 
 
 def get_ultimo_concurso_totobola(game: str) -> UltimoConcursoTotobola:
-    return _cache.get_or_set(f"ultimo_concurso_totobola:{game}", lambda: _fetch_ultimo_concurso_totobola(game))
+    return _archived_result("ultimo_concurso_totobola", _fetch_ultimo_concurso_totobola, game)
 
 
 def get_frequencia(game: str) -> FrequenciaResponse:
@@ -270,8 +284,8 @@ def get_frequencia(game: str) -> FrequenciaResponse:
 
 
 def get_ultimo_bilhete(game: str) -> UltimoBilhete:
-    return _cache.get_or_set(f"ultimo_bilhete:{game}", lambda: _fetch_ultimo_bilhete(game))
+    return _archived_result("ultimo_bilhete", _fetch_ultimo_bilhete, game)
 
 
 def get_ultimo_codigo(game: str) -> UltimoCodigo:
-    return _cache.get_or_set(f"ultimo_codigo:{game}", lambda: _fetch_ultimo_codigo(game))
+    return _archived_result("ultimo_codigo", _fetch_ultimo_codigo, game)

@@ -21,6 +21,7 @@ export function RaspadinhasTab() {
         <article className="ultimo-sorteio noticia" key={n.url}>
           <time dateTime={n.premio}>Prémio de {data.format(new Date(n.premio))}</time>
           <h3>{moeda.format(n.euros)} · {n.local}</h3>
+          <p>Raspadinha premiada · <strong>{n.raspadinha ?? "Nome não indicado na notícia"}</strong> · {moeda.format(n.preco)}</p>
           <p>{n.resumo}</p>
           <a href={n.url} target="_blank" rel="noopener noreferrer">Ler notícia · {n.fonte} ↗</a>
           {" · "}Publicado em <time dateTime={n.publicacao}>{data.format(new Date(n.publicacao))}</time>

@@ -1,14 +1,18 @@
 from datetime import date, datetime, timedelta
 
 import re
+import logging
 
 import httpx
 from bs4 import BeautifulSoup
 
 from app.cache import TTLCache
 from app.models import Draw, FixtureInfo
+from app.storage import draws as archive
 
-_cache = TTLCache(ttl_seconds=3600)
+log = logging.getLogger(__name__)
+
+_cache = TTLCache(ttl_seconds=900, failure_ttl=10)
 
 _URLS = {
     "totobola": "https://www.jogossantacasa.pt/web/JogarTotobola/",
@@ -58,10 +62,10 @@ def _fetch_contest_matches(contest_id: str) -> list[FixtureInfo]:
     """Fixtures of one contest. With a real id, the site's per-contest 'verDetalhe' page; with the
     `inline` sentinel, the games listed directly on JogarTotobola (see _fetch_totobola_draws)."""
     if contest_id == _INLINE:
-        resp = httpx.get(_URLS["totobola"], timeout=15, follow_redirects=True)
+        resp = httpx.get(_URLS["totobola"], timeout=30, follow_redirects=True)
     else:
         resp = httpx.post(
-            _URLS["totobola"] + "verDetalhe", data={"Contest": f"{contest_id}.0"}, timeout=15, follow_redirects=True
+            _URLS["totobola"] + "verDetalhe", data={"Contest": f"{contest_id}.0"}, timeout=30, follow_redirects=True
         )
     resp.raise_for_status()
     return _parse_fixtures(BeautifulSoup(_decode(resp.content), "html.parser"))
@@ -71,7 +75,25 @@ def get_contest_matches(contest_id: str) -> list[FixtureInfo]:
     """Fixtures of a Totobola / Totobola Extra contest, straight from the official site."""
     if not re.fullmatch(rf"\d+|{_INLINE}", contest_id):
         raise ValueError("invalid contest id")
-    return _cache.get_or_set(f"totobola_matches:{contest_id}", lambda: _fetch_contest_matches(contest_id), cache_empty=False)
+
+    def fetch():
+        items = _fetch_contest_matches(contest_id)
+        if items:
+            try:
+                archive.fixtures(contest_id, items)
+            except Exception:
+                if archive.strict_writes.get():
+                    raise
+                log.exception("Falha ao guardar jogos")
+        return items
+
+    try:
+        return _cache.get_or_set(f"totobola_matches:{contest_id}", fetch, cache_empty=False)
+    except httpx.HTTPError:
+        saved = archive.fixtures(contest_id)
+        if saved:
+            return saved
+        raise
 
 
 _TOTOBOLA_TITLE = re.compile(r"concurso\s*n?º?\s*(\d+/\d{4})", re.IGNORECASE)
@@ -137,8 +159,8 @@ def _draw_from_banner(soup: BeautifulSoup) -> list[Draw]:
     ]
 
 
-def _fetch_totobola_draws() -> list[Draw]:
-    resp = httpx.get(_URLS["totobola"], timeout=15, follow_redirects=True)
+def _fetch_totobola_draws(timeout=30) -> list[Draw]:
+    resp = httpx.get(_URLS["totobola"], timeout=timeout, follow_redirects=True)
     resp.raise_for_status()
     soup = BeautifulSoup(_decode(resp.content), "html.parser")
     return _draws_from_list(soup) or _draw_from_banner(soup)
@@ -149,7 +171,29 @@ def get_totobola_draws() -> list[Draw]:
 
     Fixtures per concurso come from get_contest_matches().
     """
-    return _cache.get_or_set("totobola_draws", _fetch_totobola_draws, cache_empty=False)
+    def fetch():
+        try:
+            draws = _fetch_totobola_draws(timeout=8)
+        except httpx.TimeoutException:
+            try:
+                available = archive.active({"totobola", "totobola_extra"})
+            except Exception:
+                log.exception("Arquivo indisponível")
+                available = []
+            if available:
+                raise
+            draws = _fetch_totobola_draws()
+        archive.save(*draws)
+        return draws
+
+    try:
+        draws = _cache.get_or_set("totobola_draws", fetch, cache_empty=False)
+    except httpx.HTTPError:
+        saved = archive.active({"totobola", "totobola_extra"})
+        if saved:
+            return [d.model_copy(update={"arquivado": True}) for d in saved]
+        raise
+    return [d for d in draws if not d.fecha_apostas or d.fecha_apostas.isoformat() > archive.now()]
 
 
 _NEXT_DRAW_TITLE = re.compile(r"sorteio\s+(\d+/\d{4})", re.IGNORECASE)
@@ -179,7 +223,23 @@ def _fetch_lottery_draw(game: str) -> Draw | None:
 def get_lottery_draw(game: str) -> Draw | None:
     if game not in ("totoloto", "euromilhoes", "eurodreams"):
         raise ValueError(f"unknown lottery game: {game}")
-    return _cache.get_or_set(f"{game}_draw", lambda: _fetch_lottery_draw(game))
+
+    def fetch():
+        draw = _fetch_lottery_draw(game)
+        if draw:
+            archive.save(draw)
+        return draw
+
+    try:
+        draw = _cache.get_or_set(f"{game}_draw", fetch, cache_empty=False)
+    except httpx.HTTPError:
+        saved = archive.active({game})
+        if saved:
+            return saved[0].model_copy(update={"arquivado": True})
+        raise
+    if draw and draw.fecha_apostas and draw.fecha_apostas.isoformat() <= archive.now():
+        return None
+    return draw
 
 
 def get_active_draws() -> list[Draw]:

@@ -1,0 +1,12 @@
+.env*
+**/.env*
+backend/.env
+backend/data/
+backend/venv/
+**/__pycache__/
+**/node_modules/
+frontend/dist/
+.vscode/
+.claude/
+screenshots/
+referencias_google/

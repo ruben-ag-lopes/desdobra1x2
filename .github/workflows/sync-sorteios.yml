@@ -1,0 +1,39 @@
+name: Recolher resultados e prémios
+
+on:
+  schedule:
+    - cron: '30,45 19 * * *'
+      timezone: Europe/Lisbon
+    - cron: '*/15 20-22 * * *'
+      timezone: Europe/Lisbon
+    - cron: '0 23 * * *'
+      timezone: Europe/Lisbon
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-sorteios
+  cancel-in-progress: false
+
+jobs:
+  resultados:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - name: Guardar resultados e prémios no PostgreSQL
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m app.sync_draws --resultados

@@ -66,6 +66,13 @@ app.include_router(futebol.router)
 app.include_router(feedback.router)
 
 
+@app.get("/api/sorteios/{jogo}")
+def historico(jogo: str, limite: int = 30):
+    from app.storage.draws import history
+
+    return history(jogo, max(1, min(limite, 100)))
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}

@@ -22,6 +22,28 @@ def _probs(home: float, draw: float, away: float) -> ResultProbabilities:
     )
 
 
+class ManualTest(unittest.TestCase):
+    def match(self, values, fixed=()):
+        return MatchInput(id="1", home_team="A", away_team="B", home_country="", away_country="",
+                          fixed_results=fixed, manual_1x2=values)
+
+    def test_manual_bets(self):
+        for values, fixed in [([600, 300, 100], []), ([0, 300, 700], ["X", "2"])]:
+            match = self.match(values, fixed)
+            quick, empty = gerar_desdobramento([match], 10, apenas_probabilidades=True)
+            full, bets = gerar_desdobramento([match], 10)
+            self.assertEqual(quick, full)
+            self.assertEqual(empty, [])
+            self.assertEqual(full[0].modelo, "manual")
+            self.assertEqual([bets.count([o]) * 100 for o in ("1", "X", "2")], values)
+
+    def test_invalid_manual(self):
+        for values, fixed in [([900, 0, 0], []), ([1000, 0], []), ([1000, 0, 0], ["1"]),
+                              ([300, 200, 500], ["1", "X"]), ([0, 1000, 0], ["1", "X"])]:
+            with self.assertRaises(ValidationError):
+                self.match(values, fixed)
+
+
 class AllocationTest(unittest.TestCase):
     def test_a_close_draw_still_gets_bets(self):
         # Kosovo-Áustria, 2026-09-28: 1/X/2 nearly tied (35/29/36). The draw must not be

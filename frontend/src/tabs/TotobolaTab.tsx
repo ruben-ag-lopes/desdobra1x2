@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getContestMatches,
   getResumoDisponivel,
@@ -10,6 +10,7 @@ import {
 import { CopyButton } from "../components/CopyButton";
 import { CriteriaDialog } from "../components/CriteriaDialog";
 import { DrawInfo } from "../components/DrawInfo";
+import { ProbabilityEditor } from "../components/ProbabilityEditor";
 import type {
   Criteria,
   DesdobramentoResponse,
@@ -106,6 +107,7 @@ function newMatch(home = "", away = "", competition = ""): MatchInput {
 }
 
 const MAX_APOSTAS = 500; // same limit as the backend (app/models.py)
+const MAX_JOGOS = 20;
 
 function pickClass(picks: Outcome[]): string {
   return picks.length === 1 ? "fixed" : picks.length === 2 ? "double" : "";
@@ -126,13 +128,15 @@ function formatProb(p: ResultProbabilities, outcome: Outcome, value: number): st
 function modelUsage(probabilities: ResultProbabilities[]): Map<string, number[]> {
   const usage = new Map<string, number[]>();
   probabilities.forEach((p, i) => {
-    if (p.fixed_results.length === 1) return;
+    if (p.fixed_results.length === 1 || p.modelo === "manual") return;
     usage.set(p.modelo, [...(usage.get(p.modelo) ?? []), i + 1]);
   });
   return usage;
 }
 
 export function TotobolaTab({ game, title }: Props) {
+  const calculationVersion = useRef(0);
+  const fixturesVersion = useRef(0);
   const [draws, setDraws] = useState<Draw[] | null>(null);
   const [drawsError, setDrawsError] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchInput[]>([]);
@@ -140,6 +144,8 @@ export function TotobolaTab({ game, title }: Props) {
   const [nApostas, setNApostas] = useState(4);
   const [result, setResult] = useState<DesdobramentoResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [criteria, setCriteria] = useState<Criteria>(loadCriteria);
   const [resumoDisponivel, setResumoDisponivel] = useState(false);
@@ -150,9 +156,17 @@ export function TotobolaTab({ game, title }: Props) {
   const [ultimoConcursoError, setUltimoConcursoError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     getTotobolaDraws()
-      .then(setDraws)
-      .catch((e) => setDrawsError(String(e)));
+      .then((items) => { if (active) setDraws(items); })
+      .catch((e) => {
+        const ref = String(e).match(/\(ref: [a-f0-9]+\)/i)?.[0] ?? "";
+        if (active) setDrawsError(`Calendário indisponível. Podes adicionar jogos manualmente. ${ref}`);
+      });
+    return () => { active = false; };
+  }, [attempt]);
+
+  useEffect(() => {
     getResumoDisponivel()
       .then((r) => setResumoDisponivel(r.disponivel))
       .catch(() => setResumoDisponivel(false));
@@ -169,71 +183,96 @@ export function TotobolaTab({ game, title }: Props) {
   const activeDraw = draws?.find((d) => d.game === game);
   const contestId = activeDraw?.contest_id ?? null;
 
+  function invalidateCalculation() {
+    calculationVersion.current++;
+    setEditing(false);
+    setResult(null);
+    setLoading(false);
+    setError(null);
+    setResumo(null);
+    setResumoLoading(false);
+    setResumoError(null);
+  }
+
   function loadOfficialMatches() {
     if (!contestId) return;
+    const version = ++fixturesVersion.current;
     setMatchesStatus("A obter jogos do concurso...");
     getContestMatches(contestId)
       .then((fixtures) => {
+        if (version !== fixturesVersion.current) return;
+        if (fixtures.length > MAX_JOGOS) {
+          setMatchesStatus(`O concurso excede o limite de ${MAX_JOGOS} jogos. A lista foi mantida.`);
+          return;
+        }
+        invalidateCalculation();
         setMatches(fixtures.map((f) => newMatch(f.home_team, f.away_team, f.competition)));
-        setResult(null);
         setMatchesStatus(fixtures.length ? null : "O concurso ainda não tem jogos publicados.");
       })
-      .catch((e) => setMatchesStatus(`Não foi possível obter os jogos automaticamente (${e}). Adiciona-os com "+ Adicionar jogo".`));
+      .catch((e) => {
+        if (version !== fixturesVersion.current) return;
+        setMatchesStatus(`Não foi possível obter os jogos automaticamente (${e}). Adiciona-os com "+ Adicionar jogo".`);
+      });
   }
 
   // Fetch the official fixtures whenever the active contest changes (i.e. on app load/refresh).
-  useEffect(loadOfficialMatches, [contestId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (fixturesVersion.current === 0) loadOfficialMatches();
+  }, [contestId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function editMatches(next: MatchInput[]) {
+    // Uma resposta tardia do calendário não deve substituir edições manuais.
+    fixturesVersion.current++;
+    setMatchesStatus(null);
+    invalidateCalculation();
+    setMatches(next);
+  }
 
   function updateMatch(id: string, patch: Partial<MatchInput>) {
-    setMatches((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+    editMatches(matches.map((m) => (m.id === id ? { ...m, ...patch, manual_1x2: undefined } : m)));
   }
 
   function addMatch() {
-    setMatches((prev) => [...prev, newMatch()]);
-  }
-
-  function toggleFixed(id: string, outcome: Outcome) {
-    setMatches((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, fixed_results: togglePick(m.fixed_results, outcome) } : m)),
-    );
+    if (matches.length < MAX_JOGOS) editMatches([...matches, newMatch()]);
   }
 
   function applyCriteria(next: Criteria) {
     setCriteria(next);
     saveCriteria(next);
-    handleCalcular(next);
+    handleCalcular(next, result?.apostas.length === 0);
   }
 
   const nFixed = matches.filter((m) => m.fixed_results.length === 1).length;
   const nDouble = matches.filter((m) => m.fixed_results.length === 2).length;
   const nFree = matches.length - nFixed - nDouble;
+  const usage = modelUsage(result?.probabilities ?? []);
 
-  async function handleCalcular(criteriaOverride: Criteria = criteria, apenasProbabilidades = false) {
+  async function handleCalcular(criteriaOverride: Criteria = criteria, apenasProbabilidades = false, inputs = matches) {
+    invalidateCalculation();
+    const version = calculationVersion.current;
     setLoading(true);
-    setError(null);
-    setResumo(null);
-    setResumoError(null);
     try {
-      const res = await postDesdobramento(matches, nApostas, activeDraw, criteriaOverride, apenasProbabilidades);
-      setResult(res);
+      const res = await postDesdobramento(inputs, nApostas, activeDraw, criteriaOverride, apenasProbabilidades);
+      if (version === calculationVersion.current) setResult(res);
     } catch (e) {
-      setError(String(e));
+      if (version === calculationVersion.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (version === calculationVersion.current) setLoading(false);
     }
   }
 
   async function handleExplicar() {
     if (!result) return;
+    const version = calculationVersion.current;
     setResumoLoading(true);
     setResumoError(null);
     try {
       const res = await postResumo(result.probabilities, nApostas);
-      setResumo(res.resumo);
+      if (version === calculationVersion.current) setResumo(res.resumo);
     } catch (e) {
-      setResumoError(String(e));
+      if (version === calculationVersion.current) setResumoError(String(e));
     } finally {
-      setResumoLoading(false);
+      if (version === calculationVersion.current) setResumoLoading(false);
     }
   }
 
@@ -242,6 +281,9 @@ export function TotobolaTab({ game, title }: Props) {
       <h2>{title}</h2>
 
       <DrawInfo draw={draws ? (activeDraw ?? null) : undefined} error={drawsError} />
+      {drawsError && (
+        <button onClick={() => { setDrawsError(null); setAttempt(attempt + 1); }}>Tentar novamente</button>
+      )}
 
       {matchesStatus && <p className="hint">{matchesStatus}</p>}
       <div className="controls">
@@ -259,7 +301,7 @@ export function TotobolaTab({ game, title }: Props) {
 
       {matches.map((m, i) => (
         <div key={m.id} className={`match-row ${pickClass(m.fixed_results)}`}>
-          <span className="match-number">{m.competition === "Super 14" ? "S14" : i + 1}</span>
+          <span className="match-number">{m.competition === "Super 14" ? "S14" : i + 1}{m.manual_1x2 && "*"}</span>
           <input
             placeholder="Equipa da casa"
             value={m.home_team}
@@ -277,7 +319,7 @@ export function TotobolaTab({ game, title }: Props) {
                 key={o}
                 className={m.fixed_results.includes(o) ? "active" : ""}
                 aria-pressed={m.fixed_results.includes(o)}
-                onClick={() => toggleFixed(m.id, o)}
+                onClick={() => updateMatch(m.id, { fixed_results: togglePick(m.fixed_results, o) })}
               >
                 {o}
               </button>
@@ -286,8 +328,14 @@ export function TotobolaTab({ game, title }: Props) {
         </div>
       ))}
 
+      {matches.some((m) => m.manual_1x2) && (
+        <p className="hint">* Percentagens manuais. Alterar equipas ou sinais repõe o modelo nesse jogo.</p>
+      )}
       <div className="controls">
-        <button onClick={addMatch}>+ Adicionar jogo</button>
+        <button onClick={addMatch} disabled={matches.length >= MAX_JOGOS}>
+          + Adicionar jogo
+        </button>
+        {matches.length >= MAX_JOGOS && <span className="hint">Limite de {MAX_JOGOS} jogos atingido.</span>}
         <label>
           Nº de apostas no desdobramento:
           <input
@@ -295,32 +343,50 @@ export function TotobolaTab({ game, title }: Props) {
             min={1}
             max={MAX_APOSTAS}
             value={nApostas}
-            onChange={(e) => setNApostas(Math.min(MAX_APOSTAS, Math.max(1, Number(e.target.value) || 1)))}
+            onChange={(e) => {
+              const next = Math.min(MAX_APOSTAS, Math.max(1, Number(e.target.value) || 1));
+              if (next !== nApostas) {
+                invalidateCalculation();
+                setNApostas(next);
+              }
+            }}
           />
         </label>
-        <button onClick={() => handleCalcular()} disabled={loading || matches.length === 0}>
+        <button onClick={() => handleCalcular()} disabled={loading || editing || matches.length === 0}>
           {loading ? "A calcular..." : "Calcular"}
         </button>
-        <button onClick={() => handleCalcular(criteria, true)} disabled={loading || matches.length === 0}>
+        <button onClick={() => handleCalcular(criteria, true)} disabled={loading || editing || matches.length === 0}>
           Calcular probabilidades
         </button>
       </div>
 
       {error && <p className="error">{error}</p>}
 
-      {result && (
+      {result && editing && (
+        <ProbabilityEditor matches={matches} probabilities={result.probabilities}
+          onCancel={() => setEditing(false)}
+          onApply={(next) => {
+            setMatches(next);
+            handleCalcular(criteria, result.apostas.length === 0, next);
+          }}
+        />
+      )}
+      {result && !editing && (
         <div className="result">
           <div className="result-heading">
             <h3>
               Probabilidades calculadas
               {isCriteriaCustom(criteria) && <span className="custom-tag">critérios personalizados</span>}
             </h3>
-            <CriteriaDialog
-              usage={modelUsage(result.probabilities)}
-              hasDouble={result.probabilities.some((p) => p.fixed_results.length === 2)}
-              criteria={criteria}
-              onApply={applyCriteria}
-            />
+            {nFixed < matches.length && <button onClick={() => setEditing(true)}>Editar probabilidades</button>}
+            {usage.size > 0 && (
+              <CriteriaDialog
+                usage={usage}
+                hasDouble={result.probabilities.some((p) => p.fixed_results.length === 2)}
+                criteria={criteria}
+                onApply={applyCriteria}
+              />
+            )}
           </div>
           <div className="table-scroll">
             <table>
@@ -357,6 +423,7 @@ export function TotobolaTab({ game, title }: Props) {
                     >
                       <td>
                         {i + 1}. {p.home_team} vs {p.away_team}
+                        {p.modelo === "manual" && <strong> · Manual</strong>}
                       </td>
                       <td>{formatProb(p, "1", p.prob_home)}</td>
                       <td>{formatProb(p, "X", p.prob_draw)}</td>

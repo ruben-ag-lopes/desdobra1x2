@@ -5,6 +5,7 @@ export interface Draw {
   game: "totobola" | "totobola_extra" | "totoloto" | "euromilhoes" | "eurodreams";
   concurso: string;
   contest_id: string | null;
+  arquivado?: boolean;
   fecha_apostas: string | null;
   data_sorteio: string | null;
 }
@@ -31,6 +32,7 @@ export interface MatchInput {
   manual_h2h: Outcome[];
   /** 1 outcome = fixed in every bet; 2 = "dupla" (probabilities renormalized over the pair); empty = free. */
   fixed_results: Outcome[];
+  manual_1x2?: number[]; // décimas de ponto percentual
 }
 
 export interface ResultProbabilities {

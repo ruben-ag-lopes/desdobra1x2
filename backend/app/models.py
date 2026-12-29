@@ -10,6 +10,7 @@ class Draw(BaseModel):
     game: Literal["totobola", "totobola_extra", "totoloto", "euromilhoes", "eurodreams"]
     concurso: str
     contest_id: str | None = None
+    arquivado: bool = False
     fecha_apostas: datetime | None = None
     data_sorteio: date | None = None
 
@@ -46,6 +47,22 @@ class MatchInput(BaseModel):
     # User's choice: 1 outcome = fixed in every bet (not predicted); 2 outcomes = "dupla", the model's
     # probabilities are renormalized over those two and the bets only use them; empty = free.
     fixed_results: list[Literal["1", "X", "2"]] = Field(default=[], max_length=2)
+    # Décimas de ponto percentual, pela ordem 1, X, 2.
+    manual_1x2: list[Annotated[int, Field(strict=True, ge=0, le=1000)]] | None = Field(
+        default=None, min_length=3, max_length=3
+    )
+
+    @model_validator(mode="after")
+    def validate_manual(self) -> "MatchInput":
+        if self.manual_1x2 is not None:
+            if sum(self.manual_1x2) != 1000 or len(self.fixed_results) == 1:
+                raise ValueError("As percentagens devem somar 100% e o jogo não pode ser fixo.")
+            if self.fixed_results and any(
+                (outcome in self.fixed_results) != (value > 0)
+                for outcome, value in zip(("1", "X", "2"), self.manual_1x2)
+            ):
+                raise ValueError("A dupla deve atribuir percentagens positivas apenas aos dois sinais escolhidos.")
+        return self
 
     @field_validator("fixed_results")
     @classmethod

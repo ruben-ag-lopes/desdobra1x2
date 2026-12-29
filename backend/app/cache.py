@@ -18,14 +18,15 @@ class _Failure:
 
 
 class TTLCache:
-    def __init__(self, ttl_seconds: int):
+    def __init__(self, ttl_seconds: int, failure_ttl: int = FAILURE_TTL_SECONDS):
         self.ttl_seconds = ttl_seconds
+        self.failure_ttl = failure_ttl
         self._store: dict[str, tuple[float, Any]] = {}
 
     def get_or_set(self, key: str, factory: Callable[[], Any], cache_empty: bool = True) -> Any:
         """`cache_empty=False` keeps an empty result (e.g. no contest found) from being served for a whole TTL.
 
-        A failing `factory` is remembered for a minute and re-raised, so a site that is down is not
+        A failing `factory` is remembered for a minute by default and re-raised, so a site that is down is not
         called again by every visitor.
         """
         now = time.time()
@@ -33,7 +34,7 @@ class TTLCache:
         if cached is not None:
             stored_at, value = cached
             failed = isinstance(value, _Failure)
-            if now - stored_at < (FAILURE_TTL_SECONDS if failed else self.ttl_seconds):
+            if now - stored_at < (self.failure_ttl if failed else self.ttl_seconds):
                 if failed:
                     raise value.error
                 return value

@@ -1,0 +1,68 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import httpx
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.models import Draw, FixtureInfo, UltimoConcursoTotobola
+from app.scrapers import santacasa_calendar as calendar, santacasa_results as results
+from app.storage import draws
+
+
+class ArchiveTest(unittest.TestCase):
+    def test_retry_on_cold_start(self):
+        with patch.object(calendar, "_fetch_totobola_draws", side_effect=[httpx.ReadTimeout("timeout"), [self.draw]]), \
+                patch.object(draws, "now", return_value="2027-01-01T10:00:00"):
+            self.assertEqual(calendar.get_totobola_draws(), [self.draw])
+            self.assertEqual(draws.active({self.draw.game}), [self.draw])
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env = patch.dict(os.environ, DATA_DIR=folder.name, DATABASE_URL="")
+        env.start()
+        self.addCleanup(env.stop)
+        calendar._cache._store.clear()
+        self.addCleanup(calendar._cache._store.clear)
+        self.draw = Draw(game="totobola_extra", concurso="01/2027", contest_id="123",
+                         fecha_apostas="2027-01-02T14:00:00", data_sorteio="2027-01-03")
+
+    @patch.object(draws, "now", return_value="2027-01-01T10:00:00")
+    def test_upsert_and_prizes(self, _):
+        draws.save(self.draw, self.draw)
+        self.assertEqual(draws.active({self.draw.game}), [self.draw])
+        result = UltimoConcursoTotobola(game=self.draw.game, concurso="001/2027 - domingo",
+            data_concurso="2027-01-03", resultados=[dict(numero="1", jogo="A-B", resultado="X")],
+            premios=[dict(nome="1.º", vencedores_total=2, valor="100 €")])
+        result.anterior = result.model_copy(update={"concurso": "52/2026", "data_concurso": self.draw.data_sorteio.replace(year=2026)})
+        with patch.object(results, "_fetch_ultimo_concurso_totobola", return_value=result), \
+                patch.object(results._result_cache, "_store", {}):
+            results.get_ultimo_concurso_totobola(self.draw.game)
+        draws.save(self.draw)
+        self.assertEqual(draws.active({self.draw.game}), [])
+        rows = TestClient(app).get("/api/sorteios/totobola_extra").json()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]["resultado"]["concurso"], "52/2026")
+        self.assertEqual(rows[0]["resultado"]["premios"][0]["valor"], "100 €")
+        self.assertEqual(rows[0]["calendario"]["contest_id"], "123")
+        self.assertEqual(rows[0]["estado"], "concluido")
+
+    @patch("httpx.get", side_effect=httpx.ReadTimeout("timeout"))
+    @patch("httpx.post", side_effect=httpx.ReadTimeout("timeout"))
+    def test_timeout_and_expiry(self, *_):
+        draws.save(self.draw)
+        items = [FixtureInfo(home_team="A", away_team="B")]
+        with patch.object(draws, "now", return_value="2027-01-01T10:00:00"):
+            draws.fixtures("123", items)
+            response = TestClient(app).get("/api/totobola/draws")
+            self.assertTrue(response.json()[0]["arquivado"])
+            self.assertEqual(calendar.get_contest_matches("123"), items)
+        with patch.object(draws, "now", return_value="2027-01-02T14:00:00"):
+            self.assertEqual(draws.history(self.draw.game)[0]["estado"], "aguarda_resultado")
+            with self.assertRaises(httpx.ReadTimeout):
+                calendar.get_totobola_draws()
+            with self.assertRaises(httpx.ReadTimeout):
+                calendar.get_contest_matches("123")
