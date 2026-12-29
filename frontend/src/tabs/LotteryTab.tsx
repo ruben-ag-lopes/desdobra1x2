@@ -66,19 +66,32 @@ export function LotteryTab({ game, title }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [draw, setDraw] = useState<Draw | null | undefined>(undefined);
   const [drawError, setDrawError] = useState<string | null>(null);
+  const [drawAttempt, setDrawAttempt] = useState(0);
   const [sorteio, setSorteio] = useState<UltimoSorteio | null>(null);
   const [sorteioError, setSorteioError] = useState<string | null>(null);
   const [frequencia, setFrequencia] = useState<FrequenciaResponse | null>(null);
   const [frequenciaError, setFrequenciaError] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    getLotteryDraw(game)
+      .then((result) => {
+        if (active) setDraw(result);
+      })
+      .catch((e) => {
+        const ref = String(e).match(/\(ref: [a-f0-9]+\)/i)?.[0] ?? "";
+        if (active) setDrawError(`Calendário indisponível. ${ref}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [game, drawAttempt]);
+
+  useEffect(() => {
     setSorteio(null);
     setSorteioError(null);
     setFrequencia(null);
     setFrequenciaError(false);
-    getLotteryDraw(game)
-      .then(setDraw)
-      .catch((e) => setDrawError(String(e)));
     getUltimoSorteio(game)
       .then(setSorteio)
       .catch((e) => setSorteioError(String(e)));
@@ -102,6 +115,16 @@ export function LotteryTab({ game, title }: Props) {
     <div className="tab-content">
       <h2>{title}</h2>
       <DrawInfo draw={draw} error={drawError} />
+      {drawError && (
+        <button
+          onClick={() => {
+            setDrawError(null);
+            setDrawAttempt((attempt) => attempt + 1);
+          }}
+        >
+          Tentar novamente
+        </button>
+      )}
       <div className="controls">
         <label>
           Nº de apostas:

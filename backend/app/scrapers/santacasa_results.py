@@ -9,13 +9,15 @@ per game (jumps beyond the dropdown's own range land on other games' draws or on
 result would be silently wrong. The dropdown's own list is what the site itself vouches for.
 """
 
+import logging
 import re
 from datetime import date, datetime
 
-import httpx
 from bs4 import BeautifulSoup
 
 from app.cache import TTLCache
+from app.scrapers.santacasa_http import fetch_page
+from app.services.lottery_generator import RULES
 from app.storage import draws as archive
 from app.models import (
     BilhetePremio,
@@ -53,8 +55,7 @@ _MAX_NUMBER = {"totoloto": 49, "euromilhoes": 50, "eurodreams": 40}
 
 
 def _soup(url: str) -> BeautifulSoup:
-    resp = httpx.get(url, timeout=30 if archive.strict_writes.get() else 3, follow_redirects=True)
-    resp.raise_for_status()
+    resp = fetch_page(url)
     return BeautifulSoup(resp.text, "html.parser")
 
 
@@ -72,7 +73,7 @@ def _draw_info(soup: BeautifulSoup) -> tuple[str, date]:
     return concurso, data_sorteio
 
 
-def _winning_key(soup: BeautifulSoup) -> tuple[list[int], list[int], list[int]]:
+def _winning_key(soup: BeautifulSoup, game: str) -> tuple[list[int], list[int], list[int]]:
     """(chave, chave_extra, ordem_saida) — ordem_saida includes any extra numbers too."""
     key_rows = soup.select("div.betMiddle.twocol.regPad ul[class*='colum'] > li")
     if len(key_rows) < 2:
@@ -81,8 +82,15 @@ def _winning_key(soup: BeautifulSoup) -> tuple[list[int], list[int], list[int]]:
     chave = [int(n) for n in main_text.split()]
     chave_extra = [int(n) for n in extra_text.split()] if extra_text else []
     ordem_text, _, ordem_extra_text = key_rows[1].get_text(strip=True).partition("+")
-    ordem_saida = [int(n) for n in ordem_text.split()] + ([int(n) for n in ordem_extra_text.split()] if ordem_extra_text else [])
-    return chave, chave_extra, ordem_saida
+    ordem = [int(n) for n in ordem_text.split()]
+    ordem_extra = [int(n) for n in ordem_extra_text.split()]
+    rules = RULES[game]
+    for group, numbers, order in (("main", chave, ordem), ("extra", chave_extra, ordem_extra)):
+        low, high = rules[f"{group}_range"]
+        if (len(numbers) != rules[f"{group}_count"] or len(set(numbers)) != len(numbers)
+                or any(n < low or n > high for n in numbers) or sorted(order) != sorted(numbers)):
+            raise ValueError(f"Chave ou ordem de saída inválida para {game}")
+    return chave, chave_extra, ordem + ordem_extra
 
 
 def _recent_contests(soup: BeautifulSoup) -> list[str]:
@@ -121,9 +129,12 @@ def _com_anterior(url: str, parse, game: str):
     ids = _recent_contests(soup)
     if len(ids) > 1:
         try:
-            atual.anterior = parse(_soup(f"{url}?selectContest={ids[1]}"), game)
+            anterior = parse(_soup(f"{url}?selectContest={ids[1]}"), game)
+            if archive.number(anterior.concurso) == archive.number(atual.concurso):
+                raise ValueError("A fonte repetiu o concurso atual")
+            atual.anterior = anterior
         except Exception:
-            pass
+            logging.warning("Concurso anterior indisponível para %s", game, exc_info=True)
     return atual
 
 
@@ -145,7 +156,7 @@ def _fetch_ultimo_codigo(game: str) -> UltimoCodigo:
 
 def _ultimo_sorteio(soup: BeautifulSoup, game: str) -> UltimoSorteio:
     concurso, data_sorteio = _draw_info(soup)
-    chave, chave_extra, ordem_saida = _winning_key(soup)
+    chave, chave_extra, ordem_saida = _winning_key(soup, game)
 
     return UltimoSorteio(
         game=game,
@@ -232,7 +243,9 @@ def _fetch_frequencia(game: str) -> FrequenciaResponse:
     for i, contest_id in enumerate(contest_ids):
         soup = front_page if i == 0 else _soup(f"{_RESULT_URLS[game]}?selectContest={contest_id}")
         concurso, data_sorteio = _draw_info(soup)
-        chave, _, _ = _winning_key(soup)
+        chave, _, _ = _winning_key(soup, game)
+        if any(archive.number(previous[0]) == archive.number(concurso) for previous in draws):
+            raise ValueError("Concurso repetido na amostra de frequências")
         draws.append((concurso, data_sorteio, chave))
 
     last_seen: dict[int, tuple[str, date]] = {}
@@ -265,12 +278,13 @@ def _archived_result(key, fetch, game, model):
 
     def load():
         result = fetch(game)
+        archive.save(result)
         if result.anterior:
-            archive.save(result.anterior, result)
-        else:
-            archive.save(result)
+            archive.save(result.anterior)
         return result
 
+    if archive.strict_writes.get():
+        return load()
     return _result_cache.get_or_set(f"{key}:{game}", load)
 
 

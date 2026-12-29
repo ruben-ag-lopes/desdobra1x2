@@ -6,6 +6,11 @@ from app import sync_draws
 
 
 class SyncDrawsTest(unittest.TestCase):
+    @patch.object(sync_draws.calendar, "get_totobola_draws", return_value=[])
+    def test_empty_calendar_is_reported(self, _):
+        with self.assertRaisesRegex(RuntimeError, "Calendário"):
+            sync_draws.totobola()
+
     def test_results_only(self):
         jobs = list(sync_draws.jobs(True))
         self.assertEqual(len(jobs), 9)

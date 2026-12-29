@@ -49,6 +49,26 @@ def number(value):
     return f"{int(match[1])}/{match[2]}" if match else value.strip()
 
 
+def _save_result(execute, item):
+    day = getattr(item, "data_concurso", None) or item.data_sorteio
+    key = (item.game, number(item.concurso))
+    payload = item.model_dump_json(exclude={"anterior"})
+    # O conflito bloqueia a linha até ao fim da transação, incluindo no PostgreSQL.
+    written = execute("""INSERT INTO sorteios (jogo,numero,data,resultado) VALUES (?,?,?,?)
+        ON CONFLICT (jogo,numero) DO UPDATE SET data=excluded.data, resultado=excluded.resultado
+        WHERE sorteios.resultado IS NULL""", (*key, day.isoformat(), payload))
+    if written.rowcount:
+        return
+    saved = execute("SELECT resultado FROM sorteios WHERE jogo=? AND numero=?", key).fetchone()[0]
+    previous = json.loads(saved)
+    for field in ("premios", "resultados", "codigos", "sequencias"):
+        if len(previous.get(field, [])) > len(getattr(item, field, [])):
+            raise ValueError(f"Atualização incompleta de {field} em {item.game} {item.concurso}")
+    if saved != payload:
+        execute("UPDATE sorteios SET data=?, resultado=? WHERE jogo=? AND numero=?",
+                (day.isoformat(), payload, *key))
+
+
 def save(*items):
     """Não bloquear a leitura da fonte quando a base está indisponível."""
     if not items:
@@ -64,10 +84,7 @@ def save(*items):
                         (item.game, number(item.concurso), item.data_sorteio and item.data_sorteio.isoformat(),
                          item.fecha_apostas and item.fecha_apostas.isoformat(), item.model_dump_json(), item.contest_id))
                 else:
-                    day = getattr(item, "data_concurso", None) or item.data_sorteio
-                    execute("""INSERT INTO sorteios (jogo,numero,data,resultado) VALUES (?,?,?,?)
-                        ON CONFLICT (jogo,numero) DO UPDATE SET data=excluded.data, resultado=excluded.resultado""",
-                        (item.game, number(item.concurso), day.isoformat(), item.model_dump_json(exclude={"anterior"})))
+                    _save_result(execute, item)
     except Exception:
         if strict_writes.get():
             raise

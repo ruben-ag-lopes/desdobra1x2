@@ -3,11 +3,11 @@ from datetime import date, datetime, timedelta
 import re
 import logging
 
-import httpx
 from bs4 import BeautifulSoup
 
 from app.cache import TTLCache
 from app.models import Draw, FixtureInfo
+from app.scrapers.santacasa_http import fetch_page
 from app.storage import draws as archive
 
 log = logging.getLogger(__name__)
@@ -61,14 +61,10 @@ def _parse_fixtures(soup: BeautifulSoup) -> list[FixtureInfo]:
 def _fetch_contest_matches(contest_id: str) -> list[FixtureInfo]:
     """Fixtures of one contest. With a real id, the site's per-contest 'verDetalhe' page; with the
     `inline` sentinel, the games listed directly on JogarTotobola (see _fetch_totobola_draws)."""
-    timeout = 30 if archive.strict_writes.get() else 3
     if contest_id == _INLINE:
-        resp = httpx.get(_URLS["totobola"], timeout=timeout, follow_redirects=True)
+        resp = fetch_page(_URLS["totobola"])
     else:
-        resp = httpx.post(
-            _URLS["totobola"] + "verDetalhe", data={"Contest": f"{contest_id}.0"}, timeout=timeout, follow_redirects=True
-        )
-    resp.raise_for_status()
+        resp = fetch_page(_URLS["totobola"] + "verDetalhe", data={"Contest": f"{contest_id}.0"})
     return _parse_fixtures(BeautifulSoup(_decode(resp.content), "html.parser"))
 
 
@@ -92,6 +88,8 @@ def get_contest_matches(contest_id: str) -> list[FixtureInfo]:
                 log.exception("Falha ao guardar jogos")
         return items
 
+    if archive.strict_writes.get() or contest_id == _INLINE:
+        return fetch()
     return _cache.get_or_set(f"totobola_matches:{contest_id}", fetch, cache_empty=False)
 
 
@@ -158,9 +156,8 @@ def _draw_from_banner(soup: BeautifulSoup) -> list[Draw]:
     ]
 
 
-def _fetch_totobola_draws(timeout=30) -> list[Draw]:
-    resp = httpx.get(_URLS["totobola"], timeout=timeout, follow_redirects=True)
-    resp.raise_for_status()
+def _fetch_totobola_draws() -> list[Draw]:
+    resp = fetch_page(_URLS["totobola"])
     soup = BeautifulSoup(_decode(resp.content), "html.parser")
     return _draws_from_list(soup) or _draw_from_banner(soup)
 
@@ -176,16 +173,11 @@ def get_totobola_draws() -> list[Draw]:
         return [d.model_copy(update={"arquivado": True}) for d in saved]
 
     def fetch():
-        try:
-            draws = _fetch_totobola_draws(timeout=30 if archive.strict_writes.get() else 3)
-        except httpx.TimeoutException:
-            if not archive.strict_writes.get():
-                raise
-            draws = _fetch_totobola_draws()
+        draws = _fetch_totobola_draws()
         archive.save(*draws)
         return draws
 
-    draws = _cache.get_or_set("totobola_draws", fetch, cache_empty=False)
+    draws = fetch() if archive.strict_writes.get() else _cache.get_or_set("totobola_draws", fetch, cache_empty=False)
     return [d for d in draws if not d.fecha_apostas or d.fecha_apostas.isoformat() > archive.now()]
 
 
@@ -195,12 +187,12 @@ _NEXT_DRAW_DATE = re.compile(r"(\d{2}/\d{2}/\d{4}).*?(\d{1,2})h(\d{2})?", re.IGN
 
 def _fetch_lottery_draw(game: str) -> Draw | None:
     """Next draw of Totoloto / Euromilhões / EuroDreams, from the banner on the game page."""
-    resp = httpx.get(_URLS[game], timeout=30 if archive.strict_writes.get() else 3, follow_redirects=True)
-    resp.raise_for_status()
+    resp = fetch_page(_URLS[game])
     soup = BeautifulSoup(_decode(resp.content), "html.parser")
 
-    title = soup.select_one(".nextDraw .title")
-    date_el = soup.select_one(".nextDraw .date")
+    banner = soup.select_one(".nextDraw")
+    title = banner.select_one(".title") if banner else None
+    date_el = banner.select_one(".date") if banner else None
     if not title or not date_el:
         return None
     m_title = _NEXT_DRAW_TITLE.search(title.get_text(" ", strip=True))
@@ -223,13 +215,18 @@ def get_lottery_draw(game: str) -> Draw | None:
 
     def fetch():
         draw = _fetch_lottery_draw(game)
-        if draw:
-            archive.save(draw)
+        if not draw or (draw.fecha_apostas and draw.fecha_apostas.isoformat() <= archive.now()):
+            return None
+        archive.save(draw)
         return draw
 
-    draw = _cache.get_or_set(f"{game}_draw", fetch, cache_empty=False)
+    if archive.strict_writes.get():
+        return fetch()
+    key = f"{game}_draw"
+    draw = _cache.get_or_set(key, fetch, cache_empty=False)
     if draw and draw.fecha_apostas and draw.fecha_apostas.isoformat() <= archive.now():
-        return None
+        _cache.discard(key)
+        return _cache.get_or_set(key, fetch, cache_empty=False)
     return draw
 
 

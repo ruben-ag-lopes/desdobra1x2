@@ -12,6 +12,8 @@ only knew the other.
 import unittest
 from unittest.mock import patch
 
+import httpx
+
 from app.scrapers import santacasa_calendar as sc
 
 _LIST_VIEW_HTML = """
@@ -73,6 +75,28 @@ def _response(html: str):
             pass
 
     return R()
+
+
+class LotteryDrawTest(unittest.TestCase):
+    def test_recovers_after_timeout_at_year_change(self):
+        page = _response("""
+            <em class="nextDraw">
+              <span class="title">Próximo sorteio 001/2027</span>
+              <span class="date">sexta-feira dia 01/01/2027, em jogo até às 19h00</span>
+            </em>
+        """)
+        with patch("httpx.get", side_effect=[httpx.ReadTimeout("timeout"), page]) as get:
+            draw = sc._fetch_lottery_draw("euromilhoes")
+
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(draw.concurso, "001/2027")
+        self.assertEqual(str(draw.fecha_apostas), "2027-01-01 19:00:00")
+
+    def test_persistent_failure_stops_after_one_retry(self):
+        with patch("httpx.get", side_effect=httpx.ReadTimeout("timeout")) as get:
+            with self.assertRaises(httpx.ReadTimeout):
+                sc._fetch_lottery_draw("euromilhoes")
+        self.assertEqual(get.call_count, 2)
 
 
 class TotobolaDrawsTest(unittest.TestCase):

@@ -22,7 +22,9 @@ Set-Location backend
 
 O comando pode ser repetido. Para usar a ligação de `backend/.env` em PowerShell, na pasta `backend`, executa `.\venv\Scripts\python.exe -B -c "from dotenv import load_dotenv; import runpy; load_dotenv('.env', override=True); runpy.run_module('app.sync_draws', run_name='__main__')"`.
 
-A tarefa `.github/workflows/sync-sorteios.yml` usa o segredo `DATABASE_URL` do repositório. Recolhe resultados e prémios dos nove jogos de 15 em 15 minutos das 19h30 às 23h00, inclusive, no fuso `Europe/Lisbon`. Às 19h30 executa a sincronização completa, incluindo calendários e jogos. Nos restantes horários usa `python -m app.sync_draws --resultados`. O GitHub Actions pode atrasar execuções.
+A tarefa `.github/workflows/sync-sorteios.yml` usa o segredo `DATABASE_URL` do repositório. Executa a sincronização completa, incluindo calendários e jogos, às 7h30, 19h30 e 23h00 em `Europe/Lisbon`. Entre as 19h30 e as 23h00, recolhe resultados e prémios dos nove jogos de 15 em 15 minutos com `python -m app.sync_draws --resultados` nas execuções intermédias. O GitHub Actions pode atrasar execuções.
+
+Uma falha temporária de ligação dá origem a uma segunda tentativa. A tarefa assinala calendários vazios, jogos em falta e resultados atuais sem prémios e continua a atualizar os outros jogos. O arquivo recusa substituir um resultado por outro com menos prémios, resultados de partidas, códigos ou sequências. Se a fonte corrigir oficialmente uma lista para menos entradas, verifica o concurso antes de corrigir o arquivo.
 
 Verifica o histórico no separador Actions do GitHub. Para recuperar concursos mais antigos, executa `python -m app.sync_draws --historico` com a ligação definida. Este modo percorre os seletores da Santa Casa e atualiza os concursos disponíveis, incluindo os prémios. Uma interrupção prolongada pode deixar lacunas.
 

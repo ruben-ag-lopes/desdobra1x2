@@ -2,6 +2,8 @@ name: Recolher resultados e prémios
 
 on:
   schedule:
+    - cron: '30 7 * * *'
+      timezone: Europe/Lisbon
     - cron: '30 19 * * *'
       timezone: Europe/Lisbon
     - cron: '45 19 * * *'
@@ -40,7 +42,7 @@ jobs:
         run: python -m app.raspadinhas
   resultados:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
@@ -58,8 +60,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          if [ "${{ github.event.schedule }}" = "30 19 * * *" ]; then
-            python -m app.sync_draws
-          else
-            python -m app.sync_draws --resultados
-          fi
+          case "${{ github.event.schedule }}" in
+            "30 7 * * *"|"30 19 * * *"|"0 23 * * *") python -m app.sync_draws ;;
+            *) python -m app.sync_draws --resultados ;;
+          esac

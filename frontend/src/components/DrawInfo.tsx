@@ -10,7 +10,7 @@ function formatDate(value: string | null): string {
 }
 
 export function DrawInfo({ draw, error }: Props) {
-  if (error) return <p className="error">Erro a obter concurso ativo: {error}</p>;
+  if (error) return <p className="error">{error}</p>;
   if (draw === undefined) return <p>A carregar concurso ativo...</p>;
   if (draw === null) return <p className="hint">Sem concurso ativo de momento.</p>;
   return (

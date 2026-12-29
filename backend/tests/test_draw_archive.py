@@ -6,6 +6,7 @@ from unittest.mock import patch
 import httpx
 from fastapi.testclient import TestClient
 
+from app import sync_draws
 from app.main import app
 from app.models import Draw, FixtureInfo, UltimoConcursoTotobola
 from app.scrapers import santacasa_calendar as calendar, santacasa_results as results
@@ -13,6 +14,36 @@ from app.storage import draws
 
 
 class ArchiveTest(unittest.TestCase):
+    def test_partial_update_preserves_prizes_and_accepts_correction(self):
+        from app.models import UltimoSorteio
+
+        result = UltimoSorteio(game="euromilhoes", concurso="001/2027", data_sorteio="2027-01-01",
+                               chave=[1, 2, 3, 4, 5], chave_extra=[6, 7], ordem_saida=list(range(1, 8)),
+                               premios=[dict(nome="1.º", vencedores_total=1, valor="100 €")])
+        draws.save(result)
+        sync_draws.verify_result(result)
+        token = draws.strict_writes.set(True)
+        self.addCleanup(draws.strict_writes.reset, token)
+        with self.assertRaisesRegex(ValueError, "premios"):
+            draws.save(result.model_copy(update={"premios": []}))
+        self.assertEqual(draws.latest_results(result.game, UltimoSorteio).premios, result.premios)
+        result.premios[0].valor = "200 €"
+        with self.assertRaisesRegex(RuntimeError, "inconsistentes"):
+            sync_draws.verify_result(result)
+        draws.save(result)
+        sync_draws.verify_result(result)
+        self.assertEqual(draws.latest_results(result.game, UltimoSorteio).premios, result.premios)
+
+    def test_refreshes_expired_cached_draw_immediately(self):
+        old = Draw(game="euromilhoes", concurso="104/2026", fecha_apostas="2026-12-29T19:00:00")
+        new = Draw(game="euromilhoes", concurso="001/2027", fecha_apostas="2027-01-01T19:00:00")
+        with patch.object(calendar, "_fetch_lottery_draw", side_effect=[old, new]) as fetch, \
+                patch.object(draws, "now", return_value="2026-12-29T18:59:00") as now:
+            self.assertEqual(calendar.get_lottery_draw(old.game), old)
+            now.return_value = "2026-12-29T19:00:00"
+            self.assertEqual(calendar.get_lottery_draw(old.game), new)
+            self.assertEqual(fetch.call_count, 2)
+
     def test_frequency_uses_up_to_50_completed_draws(self):
         from app.models import UltimoSorteio
         from app.scrapers import santacasa_results
@@ -28,7 +59,9 @@ class ArchiveTest(unittest.TestCase):
     def test_retry_on_cold_start(self):
         token = draws.strict_writes.set(True)
         self.addCleanup(draws.strict_writes.reset, token)
-        with patch.object(calendar, "_fetch_totobola_draws", side_effect=[httpx.ReadTimeout("timeout"), [self.draw]]), \
+        response = httpx.Response(200, request=httpx.Request("GET", "https://example.org"))
+        with patch("httpx.get", side_effect=[httpx.ReadTimeout("timeout"), response]), \
+                patch.object(calendar, "_draws_from_list", return_value=[self.draw]), \
                 patch.object(draws, "now", return_value="2027-01-01T10:00:00"):
             self.assertEqual(calendar.get_totobola_draws(), [self.draw])
             self.assertEqual(draws.active({self.draw.game}), [self.draw])

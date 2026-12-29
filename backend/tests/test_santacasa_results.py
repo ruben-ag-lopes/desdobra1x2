@@ -55,6 +55,12 @@ class UltimoSorteioTest(unittest.TestCase):
         self.assertEqual(result.chave, [12, 13, 17, 38, 45])
         self.assertEqual(result.chave_extra, [11])
         self.assertEqual(result.ordem_saida, [38, 45, 12, 13, 17, 11])
+        self.assertIsNone(result.anterior)
+
+    def test_rejects_invalid_winning_keys(self):
+        for key in ("1 2 3 4 + 9", "1 2 3 4 4 + 9", "1 2 3 4 50 + 9", "1 2 3 4 5 + 14"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                sr._ultimo_sorteio(BeautifulSoup(_fixture("1/2027", "01/01/2027", key), "html.parser"), "totoloto")
 
     def test_prize_tiers_from_both_tables(self):
         with self._patched():
@@ -64,7 +70,8 @@ class UltimoSorteioTest(unittest.TestCase):
         self.assertEqual(result.premios[1].valor, "€ 347,68")
 
     def test_two_column_prize_row_splits_portugal_and_total(self):
-        with self._patched():
+        page = BeautifulSoup(_RESULT_HTML.replace("+ 11", "+ 1 11"), "html.parser")
+        with patch.object(sr, "_soup", return_value=page):
             result = sr._fetch_ultimo_sorteio("euromilhoes")
         jackpot = result.premios[-1]
         self.assertEqual(jackpot.vencedores_portugal, 0)

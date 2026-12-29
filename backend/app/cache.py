@@ -23,6 +23,9 @@ class TTLCache:
         self.failure_ttl = failure_ttl
         self._store: dict[str, tuple[float, Any]] = {}
 
+    def discard(self, key: str) -> None:
+        self._store.pop(key, None)
+
     def get_or_set(self, key: str, factory: Callable[[], Any], cache_empty: bool = True) -> Any:
         """`cache_empty=False` keeps an empty result (e.g. no contest found) from being served for a whole TTL.
 

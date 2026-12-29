@@ -5,15 +5,23 @@ import os
 import time
 
 from app.scrapers import santacasa_calendar as calendar, santacasa_results as results
-from app.storage.draws import connection, save, strict_writes
+from app.storage.draws import connection, latest_results, number, save, strict_writes
 
 
 def totobola():
-    for draw in calendar.get_totobola_draws():
-        if draw.arquivado:
-            raise RuntimeError("Calendário indisponível")
-        if draw.contest_id:
-            calendar.get_contest_matches(draw.contest_id)
+    draws = calendar.get_totobola_draws()
+    if not draws:
+        raise RuntimeError("Calendário do Totobola indisponível")
+    failures = []
+    for draw in draws:
+        try:
+            if draw.arquivado or not draw.contest_id or not calendar.get_contest_matches(draw.contest_id):
+                raise RuntimeError("Jogos indisponíveis")
+        except Exception:
+            logging.exception("Falha nos jogos de %s %s", draw.game, draw.concurso)
+            failures.append(draw.concurso)
+    if failures:
+        raise RuntimeError("Jogos em falta nos concursos " + ", ".join(failures))
 
 
 def jobs(results_only):
@@ -67,6 +75,22 @@ def recover_history():
         raise SystemExit("Falhas em " + ", ".join(sorted(set(failures))))
 
 
+def verify_result(item):
+    """Confirmar a leitura pelo mesmo caminho usado pela API após a gravação."""
+    saved = latest_results(item.game, type(item))
+    for expected in (item, item.anterior):
+        if expected is None:
+            break
+        if not expected.premios:
+            raise RuntimeError(f"Prémios indisponíveis em {expected.concurso}")
+        if not saved or number(saved.concurso) != number(expected.concurso):
+            raise RuntimeError(f"O arquivo diverge da fonte em {expected.concurso}")
+        fields = {"anterior", "arquivado"}
+        if saved.model_dump(exclude=fields) != expected.model_dump(exclude=fields):
+            raise RuntimeError(f"Dados inconsistentes após gravar {expected.concurso}")
+        saved = saved.anterior
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -84,8 +108,10 @@ def main():
     for game, fetch, args in sorted(jobs(options.resultados), key=lambda job: job[1].__module__ != results.__name__):
         try:
             item = fetch(*args)
-            if getattr(item, "arquivado", False):
+            if (fetch is calendar.get_lottery_draw and item is None) or getattr(item, "arquivado", False):
                 raise RuntimeError("Calendário indisponível")
+            if hasattr(item, "premios"):
+                verify_result(item)
             print(game, getattr(item, "concurso", ""), flush=True)
         except Exception:
             failed.append(game)
