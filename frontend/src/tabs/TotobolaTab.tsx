@@ -482,7 +482,6 @@ export function TotobolaTab({ game, title }: Props) {
       )}
 
       {ultimoConcursoError && <p className="hint">Não foi possível obter o último concurso ({ultimoConcursoError}).</p>}
-      {ultimoConcurso?.arquivado && <p className="hint">Resultados guardados. Confirma a atualização na Santa Casa.</p>}
       {ultimoConcurso && <UltimoConcursoCard concurso={ultimoConcurso} />}
       {ultimoConcurso?.anterior && <UltimoConcursoCard concurso={ultimoConcurso.anterior} anterior />}
     </div>

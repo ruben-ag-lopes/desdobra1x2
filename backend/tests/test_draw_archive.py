@@ -13,6 +13,19 @@ from app.storage import draws
 
 
 class ArchiveTest(unittest.TestCase):
+    def test_frequency_uses_up_to_50_completed_draws(self):
+        from app.models import UltimoSorteio
+        from app.scrapers import santacasa_results
+        for i in range(55):
+            draws.save(UltimoSorteio(game="totoloto", concurso=f"{i + 1}/2026",
+                       data_sorteio=f"2026-{1 + i // 28:02d}-{1 + i % 28:02d}",
+                       chave=[1] if i >= 5 else [2], ordem_saida=[], premios=[]))
+        with patch.object(santacasa_results._cache, "_store", {}):
+            frequency = santacasa_results.get_frequencia("totoloto")
+        self.assertEqual(frequency.n_sorteios, 50)
+        self.assertEqual(frequency.numeros[0].saidas, 50)
+        self.assertEqual(frequency.numeros[1].saidas, 0)
+
     def test_retry_on_cold_start(self):
         with patch.object(calendar, "_fetch_totobola_draws", side_effect=[httpx.ReadTimeout("timeout"), [self.draw]]), \
                 patch.object(draws, "now", return_value="2027-01-01T10:00:00"):

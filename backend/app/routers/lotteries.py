@@ -76,6 +76,26 @@ def get_ultimo_sorteio(game: str, response: Response):
 
 @router.get("/{game}/frequencia", response_model=FrequenciaResponse)
 def get_frequencia(game: str, response: Response):
+    if game in bilhete.BILHETE_GAMES:
+        from app.storage.draws import recent_results
+        from app.models import NumberFrequency
+
+        rows = recent_results(game, 50)
+        rows = [r for r in rows if r.get("premios") and r["premios"][0].get("bilhete", "").isdigit()]
+        if not rows:
+            raise HTTPException(status_code=503, detail="Sem resultados guardados para calcular frequências.")
+        values = [r["premios"][0]["bilhete"].zfill(5) for r in rows]
+        numeros = []
+        for n in sorted({int(value) for value in values}):
+            hits = [i for i, value in enumerate(values) if int(value) == n]
+            last = rows[hits[0]] if hits else None
+            numeros.append(NumberFrequency(
+                numero=n, saidas=len(hits), percentagem=round(100 * len(hits) / len(rows), 2),
+                ultimo_sorteio=last["concurso"] if last else None,
+                data_ultimo_sorteio=last["data_sorteio"] if last else None,
+                ausencias=hits[0] if hits else len(rows),
+            ))
+        return FrequenciaResponse(game=game, desde=rows[-1]["data_sorteio"], n_sorteios=len(rows), numeros=numeros)
     _check_game(game, VALID_GAMES)
     result = _fetch(santacasa_results.get_frequencia, game, "number frequency")
     cdn_cache(response, 12 * 3600)

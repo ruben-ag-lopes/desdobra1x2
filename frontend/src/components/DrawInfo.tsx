@@ -18,7 +18,6 @@ export function DrawInfo({ draw, error }: Props) {
       Concurso <strong>{draw.concurso}</strong> — fecho de apostas:{" "}
       {draw.fecha_apostas ? new Date(draw.fecha_apostas).toLocaleString("pt-PT") : "?"} — sorteio:{" "}
       {formatDate(draw.data_sorteio)}
-      {draw.arquivado && <strong> · Calendário guardado. Confirma o prazo na Santa Casa.</strong>}
     </p>
   );
 }

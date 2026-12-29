@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { generateLotteryTickets, getFrequencia, getLotteryDraw, getUltimoSorteio } from "../api/client";
+import { FrequenciaTable } from "../components/FrequenciaTable";
 import type { Draw, FrequenciaResponse, LotteryTicket, UltimoSorteio } from "../api/types";
 import { CopyButton } from "../components/CopyButton";
 import { ConferirAposta } from "../components/ConferirAposta";
@@ -58,47 +59,6 @@ function UltimoSorteioCard({ sorteio, anterior = false }: { sorteio: UltimoSorte
   );
 }
 
-function FrequenciaCard({ frequencia }: { frequencia: FrequenciaResponse }) {
-  const ordenados = [...frequencia.numeros].sort((a, b) => b.percentagem - a.percentagem);
-  const maisFrequentes = ordenados.slice(0, 6);
-  const menosFrequentes = ordenados.slice(-6).reverse();
-
-  return (
-    <details className="frequencia">
-      <summary>
-        Números mais frequentes (últimos {frequencia.n_sorteios} sorteios, desde {formatDate(frequencia.desde)})
-      </summary>
-      <p className="hint">
-        A frequência passada <strong>não aumenta a probabilidade</strong> de um número sair no próximo sorteio: cada
-        sorteio é independente dos anteriores. Isto é só curiosidade, calculada apenas com os sorteios recentes
-        disponíveis no site — não é o histórico completo do jogo.
-      </p>
-      <div className="frequencia-grid">
-        <div>
-          <h4>Mais saídos</h4>
-          <ul className="frequencia-list">
-            {maisFrequentes.map((n) => (
-              <li key={n.numero}>
-                <strong>{n.numero}</strong> — {n.percentagem.toFixed(1)}% ({n.saidas}x)
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h4>Menos saídos</h4>
-          <ul className="frequencia-list">
-            {menosFrequentes.map((n) => (
-              <li key={n.numero}>
-                <strong>{n.numero}</strong> — {n.percentagem.toFixed(1)}% ({n.saidas}x, {n.ausencias} sorteios sem sair)
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </details>
-  );
-}
-
 export function LotteryTab({ game, title }: Props) {
   const [count, setCount] = useState(1);
   const [tickets, setTickets] = useState<LotteryTicket[]>([]);
@@ -109,18 +69,20 @@ export function LotteryTab({ game, title }: Props) {
   const [sorteio, setSorteio] = useState<UltimoSorteio | null>(null);
   const [sorteioError, setSorteioError] = useState<string | null>(null);
   const [frequencia, setFrequencia] = useState<FrequenciaResponse | null>(null);
+  const [frequenciaError, setFrequenciaError] = useState(false);
 
   useEffect(() => {
     setSorteio(null);
     setSorteioError(null);
     setFrequencia(null);
+    setFrequenciaError(false);
     getLotteryDraw(game)
       .then(setDraw)
       .catch((e) => setDrawError(String(e)));
     getUltimoSorteio(game)
       .then(setSorteio)
       .catch((e) => setSorteioError(String(e)));
-    getFrequencia(game).then(setFrequencia).catch(() => setFrequencia(null));
+    getFrequencia(game).then(setFrequencia).catch(() => setFrequenciaError(true));
   }, [game]);
 
   async function handleGenerate() {
@@ -167,11 +129,11 @@ export function LotteryTab({ game, title }: Props) {
       {tickets.length > 0 && <CopyButton text={tickets.map(ticketText).join("\n")} label="Copiar todas" />}
 
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
-      {sorteio?.arquivado && <p className="hint">Resultados guardados. Confirma a atualização na Santa Casa.</p>}
       {sorteio && <UltimoSorteioCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoSorteioCard sorteio={sorteio.anterior} anterior />}
       <ConferirAposta game={game} sorteio={sorteio} />
-      {frequencia && <FrequenciaCard frequencia={frequencia} />}
+      {frequencia && <FrequenciaTable frequencia={frequencia} />}
+      {frequenciaError && <p className="hint">Não foi possível obter as frequências dos concursos recentes.</p>}
     </div>
   );
 }

@@ -113,6 +113,13 @@ def latest_results(game, model):
     return result
 
 
+def recent_results(game, limit=50):
+    with connection() as execute:
+        rows = execute("""SELECT resultado FROM sorteios WHERE jogo=? AND resultado IS NOT NULL
+                          ORDER BY data DESC, numero DESC LIMIT ?""", (game, limit)).fetchall()
+    return [json.loads(row[0]) for row in rows]
+
+
 def history(game, limit=30):
     with connection() as execute:
         rows = execute("""SELECT calendario,resultado,jogos,fecho FROM sorteios WHERE jogo=?

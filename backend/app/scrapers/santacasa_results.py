@@ -290,7 +290,27 @@ def get_ultimo_concurso_totobola(game: str) -> UltimoConcursoTotobola:
 
 
 def get_frequencia(game: str) -> FrequenciaResponse:
-    return _cache.get_or_set(f"frequencia:{game}", lambda: _fetch_frequencia(game))
+    def fetch():
+        try:
+            saved = [r for r in archive.recent_results(game, 50) if r.get("chave")]
+        except Exception:
+            saved = []
+        if not saved:
+            return _fetch_frequencia(game)
+        if saved:
+            numeros = []
+            for number in range(1, _MAX_NUMBER[game] + 1):
+                hits = [i for i, draw in enumerate(saved) if number in draw["chave"]]
+                last = saved[hits[0]] if hits else None
+                numeros.append(NumberFrequency(
+                    numero=number, saidas=len(hits), percentagem=round(100 * len(hits) / len(saved), 2),
+                    ultimo_sorteio=last["concurso"] if last else None,
+                    data_ultimo_sorteio=last["data_sorteio"] if last else None,
+                    ausencias=hits[0] if hits else len(saved),
+                ))
+            return FrequenciaResponse(game=game, desde=saved[-1]["data_sorteio"], n_sorteios=len(saved), numeros=numeros)
+
+    return _cache.get_or_set(f"frequencia:{game}", fetch)
 
 
 def get_ultimo_bilhete(game: str) -> UltimoBilhete:

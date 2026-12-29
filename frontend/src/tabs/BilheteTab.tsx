@@ -1,6 +1,7 @@
 import { SeletorConcurso } from "../components/SeletorConcurso";
+import { FrequenciaTable } from "../components/FrequenciaTable";
 import { useEffect, useState } from "react";
-import { conferirBilhete, getUltimoBilhete, sugerirBilhete, type TicketGame } from "../api/client";
+import { conferirBilhete, getFrequencia, getUltimoBilhete, sugerirBilhete, type TicketGame } from "../api/client";
 import type { ConferirBilheteResponse, UltimoBilhete } from "../api/types";
 import { CopyButton } from "../components/CopyButton";
 import { formatDate, mensagemErro } from "../format";
@@ -68,6 +69,7 @@ function ResultadoBilhete({ r }: { r: ConferirBilheteResponse }) {
 }
 
 export function BilheteTab({ game, title }: Props) {
+  const [frequencia, setFrequencia] = useState<import("../api/types").FrequenciaResponse | null>(null);
   const [sorteio, setSorteio] = useState<UltimoBilhete | null>(null);
   const [sorteioError, setSorteioError] = useState<string | null>(null);
   const [bilhete, setBilhete] = useState("");
@@ -79,6 +81,9 @@ export function BilheteTab({ game, title }: Props) {
   const [sugestao, setSugestao] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+    setFrequencia(null);
+    getFrequencia(game).then((value) => { if (active) setFrequencia(value); }).catch(() => {});
     setSorteio(null);
     setSorteioError(null);
     setResultado(null);
@@ -86,6 +91,7 @@ export function BilheteTab({ game, title }: Props) {
     getUltimoBilhete(game)
       .then(setSorteio)
       .catch((e) => setSorteioError(String(e)));
+    return () => { active = false; };
   }, [game]);
 
   async function handleConferir(e: React.FormEvent) {
@@ -115,7 +121,6 @@ export function BilheteTab({ game, title }: Props) {
     <div className="tab-content">
       <h2>{title}</h2>
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
-      {sorteio?.arquivado && <p className="hint">Resultados guardados. Confirma a atualização na Santa Casa.</p>}
       {sorteio && <UltimoBilheteCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoBilheteCard sorteio={sorteio.anterior} anterior />}
 
@@ -153,6 +158,8 @@ export function BilheteTab({ game, title }: Props) {
           </div>
         )}
       </section>
+
+      {frequencia && <FrequenciaTable frequencia={frequencia} bilhetes />}
 
       <section className="conferir">
         <h3>Sugestão de bilhete</h3>

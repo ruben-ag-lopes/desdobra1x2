@@ -100,7 +100,7 @@ export function getUltimoSorteio(game: "totoloto" | "euromilhoes" | "eurodreams"
   return request(`/api/lotteries/${game}/ultimo-sorteio`);
 }
 
-export function getFrequencia(game: "totoloto" | "euromilhoes" | "eurodreams"): Promise<FrequenciaResponse> {
+export function getFrequencia(game: "totoloto" | "euromilhoes" | "eurodreams" | "lotaria_classica" | "lotaria_popular"): Promise<FrequenciaResponse> {
   return request(`/api/lotteries/${game}/frequencia`);
 }
 
