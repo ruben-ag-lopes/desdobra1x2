@@ -27,6 +27,8 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(frequency.numeros[1].saidas, 0)
 
     def test_retry_on_cold_start(self):
+        token = draws.strict_writes.set(True)
+        self.addCleanup(draws.strict_writes.reset, token)
         with patch.object(calendar, "_fetch_totobola_draws", side_effect=[httpx.ReadTimeout("timeout"), [self.draw]]), \
                 patch.object(draws, "now", return_value="2027-01-01T10:00:00"):
             self.assertEqual(calendar.get_totobola_draws(), [self.draw])

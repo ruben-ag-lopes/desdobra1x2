@@ -61,11 +61,12 @@ def _parse_fixtures(soup: BeautifulSoup) -> list[FixtureInfo]:
 def _fetch_contest_matches(contest_id: str) -> list[FixtureInfo]:
     """Fixtures of one contest. With a real id, the site's per-contest 'verDetalhe' page; with the
     `inline` sentinel, the games listed directly on JogarTotobola (see _fetch_totobola_draws)."""
+    timeout = 30 if archive.strict_writes.get() else 3
     if contest_id == _INLINE:
-        resp = httpx.get(_URLS["totobola"], timeout=30, follow_redirects=True)
+        resp = httpx.get(_URLS["totobola"], timeout=timeout, follow_redirects=True)
     else:
         resp = httpx.post(
-            _URLS["totobola"] + "verDetalhe", data={"Contest": f"{contest_id}.0"}, timeout=30, follow_redirects=True
+            _URLS["totobola"] + "verDetalhe", data={"Contest": f"{contest_id}.0"}, timeout=timeout, follow_redirects=True
         )
     resp.raise_for_status()
     return _parse_fixtures(BeautifulSoup(_decode(resp.content), "html.parser"))
@@ -173,7 +174,7 @@ def get_totobola_draws() -> list[Draw]:
     """
     def fetch():
         try:
-            draws = _fetch_totobola_draws(timeout=8)
+            draws = _fetch_totobola_draws(timeout=30 if archive.strict_writes.get() else 3)
         except httpx.TimeoutException:
             try:
                 available = archive.active({"totobola", "totobola_extra"})
@@ -182,7 +183,10 @@ def get_totobola_draws() -> list[Draw]:
                 available = []
             if available:
                 raise
-            draws = _fetch_totobola_draws()
+            if archive.strict_writes.get():
+                draws = _fetch_totobola_draws()
+            else:
+                raise
         archive.save(*draws)
         return draws
 
@@ -202,7 +206,7 @@ _NEXT_DRAW_DATE = re.compile(r"(\d{2}/\d{2}/\d{4}).*?(\d{1,2})h(\d{2})?", re.IGN
 
 def _fetch_lottery_draw(game: str) -> Draw | None:
     """Next draw of Totoloto / Euromilhões / EuroDreams, from the banner on the game page."""
-    resp = httpx.get(_URLS[game], timeout=15, follow_redirects=True)
+    resp = httpx.get(_URLS[game], timeout=30 if archive.strict_writes.get() else 3, follow_redirects=True)
     resp.raise_for_status()
     soup = BeautifulSoup(_decode(resp.content), "html.parser")
 

@@ -55,7 +55,7 @@ _MAX_NUMBER = {"totoloto": 49, "euromilhoes": 50, "eurodreams": 40}
 
 
 def _soup(url: str) -> BeautifulSoup:
-    resp = httpx.get(url, timeout=15, follow_redirects=True)
+    resp = httpx.get(url, timeout=30 if archive.strict_writes.get() else 3, follow_redirects=True)
     resp.raise_for_status()
     return BeautifulSoup(resp.text, "html.parser")
 
