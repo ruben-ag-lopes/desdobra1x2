@@ -1,6 +1,7 @@
 name: Recolher resultados e prémios
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: '30 7 * * *'
       timezone: Europe/Lisbon
@@ -60,7 +61,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          case "${{ github.event.schedule }}" in
-            "30 7 * * *"|"30 19 * * *"|"0 23 * * *") python -m app.sync_draws ;;
+          case "${{ github.event_name }}:${{ github.event.schedule }}" in
+            "workflow_dispatch:"|"schedule:30 7 * * *"|"schedule:30 19 * * *"|"schedule:0 23 * * *") python -m app.sync_draws ;;
             *) python -m app.sync_draws --resultados ;;
           esac
