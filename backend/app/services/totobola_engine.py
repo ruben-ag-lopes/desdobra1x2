@@ -336,7 +336,7 @@ def gerar_desdobramento(
     home_bonus: float | None = None,
     apenas_probabilidades: bool = False,
 ) -> tuple[list[ResultProbabilities], list[list[Outcome]]]:
-    to_predict = [m for m in matches if len(m.fixed_results) != 1 and m.manual_1x2 is None]
+    to_predict = [m for m in matches if len(m.fixed_results) != 1]
     predicted = dict(
         zip(
             (m.id for m in to_predict),
@@ -348,13 +348,6 @@ def gerar_desdobramento(
     for m in matches:
         if len(m.fixed_results) == 1:
             probabilities.append(_fixed_probabilities(m))
-        elif m.manual_1x2 is not None:
-            home, draw, away = (v / 1000 for v in m.manual_1x2)
-            probabilities.append(ResultProbabilities(
-                match_id=m.id, home_team=m.home_team, away_team=m.away_team,
-                prob_home=home, prob_draw=draw, prob_away=away, fixed_results=m.fixed_results,
-                criteria_breakdown={}, modelo="manual",
-            ))
         elif len(m.fixed_results) == 2:
             probabilities.append(_apply_double(predicted[m.id], m.fixed_results))
         else:

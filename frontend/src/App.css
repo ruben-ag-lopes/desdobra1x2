@@ -435,22 +435,6 @@ tr.double td {
   );
 }
 
-.probability-row {
-  margin: 0.75rem 0;
-  min-width: 0;
-  border: 1px solid currentColor;
-  border-radius: 0.6rem;
-}
-
-.probability-row input {
-  display: block;
-  width: 5rem;
-}
-
-.probability-row .controls {
-  flex-wrap: wrap;
-}
-
 .result-heading {
   display: flex;
   align-items: baseline;

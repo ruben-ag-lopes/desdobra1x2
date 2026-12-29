@@ -115,6 +115,7 @@ export function BilheteTab({ game, title }: Props) {
     <div className="tab-content">
       <h2>{title}</h2>
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
+      {sorteio?.arquivado && <p className="hint">Resultados guardados. Confirma a atualização na Santa Casa.</p>}
       {sorteio && <UltimoBilheteCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoBilheteCard sorteio={sorteio.anterior} anterior />}
 

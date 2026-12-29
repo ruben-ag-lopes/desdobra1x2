@@ -167,6 +167,7 @@ export function LotteryTab({ game, title }: Props) {
       {tickets.length > 0 && <CopyButton text={tickets.map(ticketText).join("\n")} label="Copiar todas" />}
 
       {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
+      {sorteio?.arquivado && <p className="hint">Resultados guardados. Confirma a atualização na Santa Casa.</p>}
       {sorteio && <UltimoSorteioCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoSorteioCard sorteio={sorteio.anterior} anterior />}
       <ConferirAposta game={game} sorteio={sorteio} />

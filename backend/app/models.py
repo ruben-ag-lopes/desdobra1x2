@@ -47,22 +47,6 @@ class MatchInput(BaseModel):
     # User's choice: 1 outcome = fixed in every bet (not predicted); 2 outcomes = "dupla", the model's
     # probabilities are renormalized over those two and the bets only use them; empty = free.
     fixed_results: list[Literal["1", "X", "2"]] = Field(default=[], max_length=2)
-    # Décimas de ponto percentual, pela ordem 1, X, 2.
-    manual_1x2: list[Annotated[int, Field(strict=True, ge=0, le=1000)]] | None = Field(
-        default=None, min_length=3, max_length=3
-    )
-
-    @model_validator(mode="after")
-    def validate_manual(self) -> "MatchInput":
-        if self.manual_1x2 is not None:
-            if sum(self.manual_1x2) != 1000 or len(self.fixed_results) == 1:
-                raise ValueError("As percentagens devem somar 100% e o jogo não pode ser fixo.")
-            if self.fixed_results and any(
-                (outcome in self.fixed_results) != (value > 0)
-                for outcome, value in zip(("1", "X", "2"), self.manual_1x2)
-            ):
-                raise ValueError("A dupla deve atribuir percentagens positivas apenas aos dois sinais escolhidos.")
-        return self
 
     @field_validator("fixed_results")
     @classmethod
@@ -160,6 +144,7 @@ class UltimoSorteio(BaseModel):
     chave_extra: list[int] = []  # stars, dream number, lucky number...
     ordem_saida: list[int]
     premios: list[PrizeTier]
+    arquivado: bool = False
     anterior: "UltimoSorteio | None" = None  # the draw before this one
 
 
@@ -177,6 +162,7 @@ class UltimoConcursoTotobola(BaseModel):
     data_concurso: date
     resultados: list[TotobolaResultado]
     premios: list[PrizeTier]
+    arquivado: bool = False
     anterior: "UltimoConcursoTotobola | None" = None  # the contest before this one
 
 
@@ -315,6 +301,7 @@ class UltimoBilhete(BaseModel):
     premios: list[BilhetePremio]
     sequencias_digitos: int  # 4 for Lotaria Clássica, 2 for Lotaria Popular
     sequencias: list[str]  # win when the ticket ends with one of them
+    arquivado: bool = False
     anterior: "UltimoBilhete | None" = None  # the draw before this one
 
 
@@ -343,6 +330,7 @@ class UltimoCodigo(BaseModel):
     data_sorteio: date
     codigos: list[str]  # every winning code; a ticket wins when its code is one of them
     premios: list[PrizeTier]
+    arquivado: bool = False
     anterior: "UltimoCodigo | None" = None  # the draw before this one
 
 

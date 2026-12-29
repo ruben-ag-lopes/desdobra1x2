@@ -49,6 +49,12 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(rows[0]["resultado"]["premios"][0]["valor"], "100 €")
         self.assertEqual(rows[0]["calendario"]["contest_id"], "123")
         self.assertEqual(rows[0]["estado"], "concluido")
+        with patch.object(results._result_cache, "_store", {}), patch("httpx.get", side_effect=httpx.ReadTimeout("timeout")):
+            response = TestClient(app).get("/api/totobola/totobola_extra/ultimo-concurso")
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()["arquivado"])
+            self.assertEqual(response.json()["anterior"]["concurso"], "52/2026")
+            self.assertEqual(response.json()["premios"][0]["valor"], "100 €")
 
     @patch("httpx.get", side_effect=httpx.ReadTimeout("timeout"))
     @patch("httpx.post", side_effect=httpx.ReadTimeout("timeout"))

@@ -10,7 +10,6 @@ import {
 import { CopyButton } from "../components/CopyButton";
 import { CriteriaDialog } from "../components/CriteriaDialog";
 import { DrawInfo } from "../components/DrawInfo";
-import { ProbabilityEditor } from "../components/ProbabilityEditor";
 import type {
   Criteria,
   DesdobramentoResponse,
@@ -128,7 +127,7 @@ function formatProb(p: ResultProbabilities, outcome: Outcome, value: number): st
 function modelUsage(probabilities: ResultProbabilities[]): Map<string, number[]> {
   const usage = new Map<string, number[]>();
   probabilities.forEach((p, i) => {
-    if (p.fixed_results.length === 1 || p.modelo === "manual") return;
+    if (p.fixed_results.length === 1) return;
     usage.set(p.modelo, [...(usage.get(p.modelo) ?? []), i + 1]);
   });
   return usage;
@@ -141,10 +140,9 @@ export function TotobolaTab({ game, title }: Props) {
   const [drawsError, setDrawsError] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchInput[]>([]);
   const [matchesStatus, setMatchesStatus] = useState<string | null>(null);
-  const [nApostas, setNApostas] = useState(4);
+  const [nApostas, setNApostas] = useState(2);
   const [result, setResult] = useState<DesdobramentoResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [criteria, setCriteria] = useState<Criteria>(loadCriteria);
@@ -185,7 +183,6 @@ export function TotobolaTab({ game, title }: Props) {
 
   function invalidateCalculation() {
     calculationVersion.current++;
-    setEditing(false);
     setResult(null);
     setLoading(false);
     setError(null);
@@ -229,7 +226,7 @@ export function TotobolaTab({ game, title }: Props) {
   }
 
   function updateMatch(id: string, patch: Partial<MatchInput>) {
-    editMatches(matches.map((m) => (m.id === id ? { ...m, ...patch, manual_1x2: undefined } : m)));
+    editMatches(matches.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   }
 
   function addMatch() {
@@ -239,7 +236,7 @@ export function TotobolaTab({ game, title }: Props) {
   function applyCriteria(next: Criteria) {
     setCriteria(next);
     saveCriteria(next);
-    handleCalcular(next, result?.apostas.length === 0);
+    if (matches.length) handleCalcular(next, !result?.apostas.length);
   }
 
   const nFixed = matches.filter((m) => m.fixed_results.length === 1).length;
@@ -247,12 +244,12 @@ export function TotobolaTab({ game, title }: Props) {
   const nFree = matches.length - nFixed - nDouble;
   const usage = modelUsage(result?.probabilities ?? []);
 
-  async function handleCalcular(criteriaOverride: Criteria = criteria, apenasProbabilidades = false, inputs = matches) {
+  async function handleCalcular(criteriaOverride: Criteria = criteria, apenasProbabilidades = false) {
     invalidateCalculation();
     const version = calculationVersion.current;
     setLoading(true);
     try {
-      const res = await postDesdobramento(inputs, nApostas, activeDraw, criteriaOverride, apenasProbabilidades);
+      const res = await postDesdobramento(matches, nApostas, activeDraw, criteriaOverride, apenasProbabilidades);
       if (version === calculationVersion.current) setResult(res);
     } catch (e) {
       if (version === calculationVersion.current) setError(String(e));
@@ -301,7 +298,7 @@ export function TotobolaTab({ game, title }: Props) {
 
       {matches.map((m, i) => (
         <div key={m.id} className={`match-row ${pickClass(m.fixed_results)}`}>
-          <span className="match-number">{m.competition === "Super 14" ? "S14" : i + 1}{m.manual_1x2 && "*"}</span>
+          <span className="match-number">{m.competition === "Super 14" ? "S14" : i + 1}</span>
           <input
             placeholder="Equipa da casa"
             value={m.home_team}
@@ -328,9 +325,6 @@ export function TotobolaTab({ game, title }: Props) {
         </div>
       ))}
 
-      {matches.some((m) => m.manual_1x2) && (
-        <p className="hint">* Percentagens manuais. Alterar equipas ou sinais repõe o modelo nesse jogo.</p>
-      )}
       <div className="controls">
         <button onClick={addMatch} disabled={matches.length >= MAX_JOGOS}>
           + Adicionar jogo
@@ -352,41 +346,30 @@ export function TotobolaTab({ game, title }: Props) {
             }}
           />
         </label>
-        <button onClick={() => handleCalcular()} disabled={loading || editing || matches.length === 0}>
+        <CriteriaDialog
+          usage={usage}
+          hasDouble={nDouble > 0}
+          criteria={criteria}
+          onApply={applyCriteria}
+          disabled={loading}
+        />
+        <button onClick={() => handleCalcular()} disabled={loading || matches.length === 0}>
           {loading ? "A calcular..." : "Calcular"}
         </button>
-        <button onClick={() => handleCalcular(criteria, true)} disabled={loading || editing || matches.length === 0}>
+        <button onClick={() => handleCalcular(criteria, true)} disabled={loading || matches.length === 0}>
           Calcular probabilidades
         </button>
       </div>
 
       {error && <p className="error">{error}</p>}
 
-      {result && editing && (
-        <ProbabilityEditor matches={matches} probabilities={result.probabilities}
-          onCancel={() => setEditing(false)}
-          onApply={(next) => {
-            setMatches(next);
-            handleCalcular(criteria, result.apostas.length === 0, next);
-          }}
-        />
-      )}
-      {result && !editing && (
+      {result && (
         <div className="result">
           <div className="result-heading">
             <h3>
               Probabilidades calculadas
               {isCriteriaCustom(criteria) && <span className="custom-tag">critérios personalizados</span>}
             </h3>
-            {nFixed < matches.length && <button onClick={() => setEditing(true)}>Editar probabilidades</button>}
-            {usage.size > 0 && (
-              <CriteriaDialog
-                usage={usage}
-                hasDouble={result.probabilities.some((p) => p.fixed_results.length === 2)}
-                criteria={criteria}
-                onApply={applyCriteria}
-              />
-            )}
           </div>
           <div className="table-scroll">
             <table>
@@ -423,7 +406,6 @@ export function TotobolaTab({ game, title }: Props) {
                     >
                       <td>
                         {i + 1}. {p.home_team} vs {p.away_team}
-                        {p.modelo === "manual" && <strong> · Manual</strong>}
                       </td>
                       <td>{formatProb(p, "1", p.prob_home)}</td>
                       <td>{formatProb(p, "X", p.prob_draw)}</td>
@@ -500,6 +482,7 @@ export function TotobolaTab({ game, title }: Props) {
       )}
 
       {ultimoConcursoError && <p className="hint">Não foi possível obter o último concurso ({ultimoConcursoError}).</p>}
+      {ultimoConcurso?.arquivado && <p className="hint">Resultados guardados. Confirma a atualização na Santa Casa.</p>}
       {ultimoConcurso && <UltimoConcursoCard concurso={ultimoConcurso} />}
       {ultimoConcurso?.anterior && <UltimoConcursoCard concurso={ultimoConcurso.anterior} anterior />}
     </div>

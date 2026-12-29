@@ -32,9 +32,7 @@ def enabled() -> bool:
 
 
 def _context(probabilities: list[ResultProbabilities], n_apostas: int) -> dict:
-    models = criteria_service.describe(list(dict.fromkeys(
-        p.modelo for p in probabilities if p.modelo not in ("fixo", "manual")
-    )))
+    models = criteria_service.describe(list(dict.fromkeys(p.modelo for p in probabilities if p.modelo != "fixo")))
     top_criterion = {m.modelo: m.criterios[0].nome for m in models if m.criterios}
 
     jogos = []
@@ -50,8 +48,6 @@ def _context(probabilities: list[ResultProbabilities], n_apostas: int) -> dict:
             jogo["fixo"] = p.fixed_results[0]
         else:
             jogo["prob"] = {"1": p.prob_home, "X": p.prob_draw, "2": p.prob_away}
-            if p.modelo == "manual":
-                jogo["origem"] = "Percentagens escolhidas pelo utilizador, sem previsão do modelo"
             if len(p.fixed_results) == 2:
                 jogo["dupla"] = p.fixed_results
             if p.modelo in top_criterion:

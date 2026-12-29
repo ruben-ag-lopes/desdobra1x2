@@ -2,9 +2,10 @@
 import argparse
 import logging
 import os
+import time
 
 from app.scrapers import santacasa_calendar as calendar, santacasa_results as results
-from app.storage.draws import connection, strict_writes
+from app.storage.draws import connection, save, strict_writes
 
 
 def totobola():
@@ -30,14 +31,54 @@ def jobs(results_only):
             yield game, fetch, (game,)
 
 
+def recover_history():
+    """Consulta só os identificadores publicados no seletor oficial de cada jogo."""
+    failures = []
+    for urls, parse in (
+        (results._RESULT_URLS, results._ultimo_sorteio),
+        (results._TOTOBOLA_RESULT_URLS, results._ultimo_concurso_totobola),
+        (results._BILHETE_URLS, results._ultimo_bilhete),
+        (results._CODIGO_URLS, results._ultimo_codigo),
+    ):
+        for game, url in urls.items():
+            try:
+                page = results._soup(url)
+                ids = results._recent_contests(page)
+                current = parse(page, game)
+                save(current)
+            except Exception:
+                logging.exception("Falha na página de %s", game)
+                failures.append(game)
+                continue
+            seen = {current.concurso}
+            for contest_id in ids[1:]:
+                time.sleep(0.25)
+                try:
+                    item = parse(results._soup(f"{url}?selectContest={contest_id}"), game)
+                    if item.concurso in seen:
+                        raise ValueError("Concurso repetido na fonte")
+                    save(item)
+                    seen.add(item.concurso)
+                except Exception:
+                    logging.exception("Falha em %s, identificador %s", game, contest_id)
+                    failures.append(game)
+            print(game, len(seen), flush=True)
+    if failures:
+        raise SystemExit("Falhas em " + ", ".join(sorted(set(failures))))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--resultados", action="store_true", help="Recolher apenas resultados e prémios.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--resultados", action="store_true", help="Recolher apenas resultados e prémios.")
+    modes.add_argument("--historico", action="store_true", help="Recuperar os concursos listados pela fonte.")
     options = parser.parse_args()
     if os.getenv("GITHUB_ACTIONS") and not os.getenv("DATABASE_URL", "").strip():
         raise SystemExit("Falta configurar o segredo DATABASE_URL no GitHub.")
     with connection():
         pass
+    if options.historico:
+        return recover_history()
     failed = []
     for game, fetch, args in jobs(options.resultados):
         try:

@@ -32,7 +32,6 @@ export interface MatchInput {
   manual_h2h: Outcome[];
   /** 1 outcome = fixed in every bet; 2 = "dupla" (probabilities renormalized over the pair); empty = free. */
   fixed_results: Outcome[];
-  manual_1x2?: number[]; // décimas de ponto percentual
 }
 
 export interface ResultProbabilities {
@@ -158,6 +157,7 @@ export interface UltimoSorteio {
   chave_extra: number[];
   ordem_saida: number[];
   premios: PrizeTier[];
+  arquivado?: boolean;
   anterior: UltimoSorteio | null; // the draw before this one
 }
 
@@ -184,6 +184,7 @@ export interface UltimoConcursoTotobola {
   data_concurso: string;
   resultados: TotobolaResultado[];
   premios: PrizeTier[];
+  arquivado?: boolean;
   anterior: UltimoConcursoTotobola | null; // the draw before this one
 }
 
@@ -217,6 +218,7 @@ export interface UltimoBilhete {
   premios: BilhetePremio[];
   sequencias_digitos: number;
   sequencias: string[];
+  arquivado?: boolean;
   anterior: UltimoBilhete | null; // the draw before this one
 }
 
@@ -234,6 +236,7 @@ export interface UltimoCodigo {
   data_sorteio: string;
   codigos: string[];
   premios: PrizeTier[];
+  arquivado?: boolean;
   anterior: UltimoCodigo | null; // the draw before this one
 }
 

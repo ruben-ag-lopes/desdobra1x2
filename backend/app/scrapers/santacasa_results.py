@@ -10,6 +10,7 @@ result would be silently wrong. The dropdown's own list is what the site itself 
 """
 
 import re
+import logging
 from datetime import date, datetime
 
 import httpx
@@ -259,7 +260,7 @@ def _fetch_frequencia(game: str) -> FrequenciaResponse:
     return FrequenciaResponse(game=game, desde=draws[-1][1], n_sorteios=total, numeros=numeros)
 
 
-def _archived_result(key, fetch, game):
+def _archived_result(key, fetch, game, model):
     def load():
         result = fetch(game)
         if result.anterior:
@@ -268,15 +269,24 @@ def _archived_result(key, fetch, game):
             archive.save(result)
         return result
 
-    return _result_cache.get_or_set(f"{key}:{game}", load)
+    try:
+        return _result_cache.get_or_set(f"{key}:{game}", load)
+    except (httpx.HTTPError, ValueError, IndexError, AttributeError):
+        if archive.strict_writes.get():
+            raise
+        logging.warning("A consultar resultados guardados de %s", game)
+        saved = archive.latest_results(game, model)
+        if saved is None:
+            raise
+        return saved
 
 
 def get_ultimo_sorteio(game: str) -> UltimoSorteio:
-    return _archived_result("ultimo_sorteio", _fetch_ultimo_sorteio, game)
+    return _archived_result("ultimo_sorteio", _fetch_ultimo_sorteio, game, UltimoSorteio)
 
 
 def get_ultimo_concurso_totobola(game: str) -> UltimoConcursoTotobola:
-    return _archived_result("ultimo_concurso_totobola", _fetch_ultimo_concurso_totobola, game)
+    return _archived_result("ultimo_concurso_totobola", _fetch_ultimo_concurso_totobola, game, UltimoConcursoTotobola)
 
 
 def get_frequencia(game: str) -> FrequenciaResponse:
@@ -284,8 +294,8 @@ def get_frequencia(game: str) -> FrequenciaResponse:
 
 
 def get_ultimo_bilhete(game: str) -> UltimoBilhete:
-    return _archived_result("ultimo_bilhete", _fetch_ultimo_bilhete, game)
+    return _archived_result("ultimo_bilhete", _fetch_ultimo_bilhete, game, UltimoBilhete)
 
 
 def get_ultimo_codigo(game: str) -> UltimoCodigo:
-    return _archived_result("ultimo_codigo", _fetch_ultimo_codigo, game)
+    return _archived_result("ultimo_codigo", _fetch_ultimo_codigo, game, UltimoCodigo)

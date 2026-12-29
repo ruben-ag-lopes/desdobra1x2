@@ -39,6 +39,8 @@ def _fetch(fetch, game: str, what: str = "last draw"):
 
 
 def _selecionar_sorteio(atual, concurso: str | None):
+    if concurso is None and atual.arquivado:
+        raise HTTPException(status_code=409, detail="Seleciona o concurso a conferir nos resultados guardados.")
     if concurso is None or atual.concurso == concurso:
         return atual
     if atual.anterior and atual.anterior.concurso == concurso:
@@ -67,7 +69,8 @@ def get_draw(game: str, response: Response):
 def get_ultimo_sorteio(game: str, response: Response):
     _check_game(game, VALID_GAMES)
     result = _fetch(santacasa_results.get_ultimo_sorteio, game)
-    cdn_cache(response, 120)
+    if not result.arquivado:
+        cdn_cache(response, 120)
     return result
 
 
@@ -101,7 +104,8 @@ def conferir(game: str, req: ConferirRequest):
 def get_ultimo_bilhete(game: str, response: Response):
     _check_game(game, bilhete.BILHETE_GAMES)
     result = _fetch(santacasa_results.get_ultimo_bilhete, game)
-    cdn_cache(response, 120)
+    if not result.arquivado:
+        cdn_cache(response, 120)
     return result
 
 
@@ -123,7 +127,8 @@ def sugerir_bilhete(game: str):
 def get_ultimo_codigo(game: str, response: Response):
     _check_game(game, codigo.CODIGO_GAMES)
     result = _fetch(santacasa_results.get_ultimo_codigo, game)
-    cdn_cache(response, 120)
+    if not result.arquivado:
+        cdn_cache(response, 120)
     return result
 
 

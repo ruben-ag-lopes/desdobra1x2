@@ -24,10 +24,10 @@ O comando pode ser repetido. Para usar a ligação de `backend/.env` em PowerShe
 
 A tarefa `.github/workflows/sync-sorteios.yml` usa o segredo `DATABASE_URL` do repositório e executa `python -m app.sync_draws --resultados`. Recolhe apenas resultados e prémios dos nove jogos, todos os dias de 15 em 15 minutos das 19h30 às 23h00, inclusive, no fuso `Europe/Lisbon`. São 15 horários diários com mudança automática da hora. O GitHub Actions pode atrasar execuções. Os calendários continuam a ser atualizados pela aplicação e pela sincronização completa.
 
-Verifica o histórico no separador Actions do GitHub. A sincronização não recupera concursos mais antigos do que os dois apresentados por cada fonte. Uma interrupção prolongada pode deixar lacunas.
+Verifica o histórico no separador Actions do GitHub. Para recuperar concursos mais antigos, executa `python -m app.sync_draws --historico` com a ligação definida. Este modo percorre os seletores da Santa Casa e atualiza os concursos disponíveis, incluindo os prémios. Uma interrupção prolongada pode deixar lacunas.
 
 ## Consulta
 
 Usa `GET /api/sorteios/totobola_extra?limite=10` ou substitui o jogo pelo identificador usado na aplicação. O limite predefinido é 30 e o máximo é 100. Cada registo inclui `estado`, `calendario`, `jogos` e `resultado`, com os prémios em `resultado.premios`. Os dados ainda desconhecidos aparecem como `null`.
 
-Se a Santa Casa falhar, o calendário pode usar concursos guardados ainda em prazo. A interface indica a utilização de uma cópia. Sem dados válidos, a aplicação permite repetir o pedido ou introduzir os jogos à mão. A conferência de prémios continua a exigir os resultados da fonte para evitar que um resultado antigo seja apresentado como o mais recente.
+Se a Santa Casa falhar, a aplicação pode apresentar o calendário guardado ainda em prazo e os dois resultados mais recentes disponíveis na base. A interface identifica a cópia e mostra a data. Para conferir prémios com dados guardados é obrigatório indicar o concurso completo. Sem calendário válido, a aplicação permite repetir o pedido ou introduzir os jogos à mão.

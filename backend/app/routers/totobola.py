@@ -52,7 +52,8 @@ def get_ultimo_concurso(game: str, response: Response):
         result = santacasa_results.get_ultimo_concurso_totobola(game)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Failed to fetch {game}'s last results: {e}") from e
-    cdn_cache(response, 120)
+    if not result.arquivado:
+        cdn_cache(response, 120)
     return result
 
 

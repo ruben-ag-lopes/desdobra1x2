@@ -99,6 +99,20 @@ def fixtures(contest_id, items=None):
         return [FixtureInfo.model_validate(m) for m in json.loads(saved)] if saved else []
 
 
+def latest_results(game, model):
+    with connection() as execute:
+        rows = execute("""SELECT resultado FROM sorteios WHERE jogo=? AND resultado IS NOT NULL
+                          ORDER BY data DESC, numero DESC LIMIT 2""", (game,)).fetchall()
+    if not rows:
+        return None
+    result = model.model_validate_json(rows[0][0])
+    result.arquivado = True
+    if len(rows) == 2:
+        result.anterior = model.model_validate_json(rows[1][0])
+        result.anterior.arquivado = True
+    return result
+
+
 def history(game, limit=30):
     with connection() as execute:
         rows = execute("""SELECT calendario,resultado,jogos,fecho FROM sorteios WHERE jogo=?
