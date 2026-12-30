@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { useRef, useState } from "react";
 
 interface Props {
   text: string;
@@ -15,23 +16,37 @@ async function copyToClipboard(text: string): Promise<void> {
     area.value = text;
     document.body.appendChild(area);
     area.select();
-    document.execCommand("copy");
-    area.remove();
+    try {
+      if (!document.execCommand("copy")) throw new Error("Falha ao copiar");
+    } finally {
+      area.remove();
+    }
   }
 }
 
 export function CopyButton({ text, label, disabled }: Props) {
-  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const [message, setMessage] = useState("");
 
   async function handleClick() {
-    await copyToClipboard(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await copyToClipboard(text);
+      setMessage("Copiado");
+    } catch {
+      setMessage("Seleciona o texto e copia manualmente.");
+    }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setMessage(""), 3000);
   }
 
   return (
-    <button onClick={handleClick} disabled={disabled}>
-      {copied ? "Copiado ✓" : label}
-    </button>
+    <>
+      <button onClick={handleClick} disabled={disabled}>
+        {message === "Copiado" ? <Check aria-hidden /> : <Copy aria-hidden />} {label}
+      </button>
+      <span className="toast" role="status">
+        {message}
+      </span>
+    </>
   );
 }

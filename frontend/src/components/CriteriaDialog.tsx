@@ -1,3 +1,5 @@
+import { Info, SlidersHorizontal, X } from "lucide-react";
+import { mensagemErro } from "../format";
 import { useRef, useState } from "react";
 import { getCriterios } from "../api/client";
 import type { Criteria, CriterionId, ModelCriteria, Shares } from "../api/types";
@@ -40,7 +42,8 @@ const INFO: Record<CriterionId, string> = {
   h2h: "Resultados dos últimos 5 jogos entre as duas equipas.",
 };
 
-const WEIGHT_NOTE = "O peso de cada critério é a parte da variação das probabilidades que se deve a ele, medida nos jogos mais recentes.";
+const WEIGHT_NOTE =
+  "O peso de cada critério é a parte da variação das probabilidades que se deve a ele, medida nos jogos mais recentes.";
 
 /** What the dialog shows when opened: the user's saved shares, else the predefined ones. */
 function initialDraft(criteria: Criteria, defaults: Shares, full: Record<CriterionId, number>): Shares {
@@ -89,15 +92,17 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
         setDraft(used.length ? initialDraft(current, defaultShares(used, usage), fullWeights(used, usage)) : applied);
         setModels(list);
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(mensagemErro(e)));
   }
 
   function apply(next: Shares | null) {
     // Choosing the predefined shares again is the same as resetting: back to the validated models.
     const reset = next === null || sameShares(next, defaults);
-    const multiplicadores = reset ? {} : independent
-      ? customOnly(Object.fromEntries(ALL_IDS.map((id) => [id, (next[id] ?? 100) / 100])))
-      : sharesToMultipliers(next, full);
+    const multiplicadores = reset
+      ? {}
+      : independent
+        ? customOnly(Object.fromEntries(ALL_IDS.map((id) => [id, (next[id] ?? 100) / 100])))
+        : sharesToMultipliers(next, full);
     onApply?.({
       multiplicadores,
       pesosAntigos: reset ? {} : current.pesosAntigos,
@@ -112,21 +117,26 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
   return (
     <>
       <button onClick={open} disabled={disabled}>
-        Editar critérios{isCriteriaCustom(current) && " (personalizados)"}
+        <SlidersHorizontal aria-hidden /> Editar critérios{isCriteriaCustom(current) && " (personalizados)"}
       </button>
       <dialog
         ref={dialogRef}
         className="criteria-dialog"
+        aria-label="Critérios das previsões"
         onClick={(e) => e.target === dialogRef.current && dialogRef.current?.close()}
       >
         <header>
           <h3>Critérios das previsões</h3>
           <button aria-label="Fechar" onClick={() => dialogRef.current?.close()}>
-            ✕
+            <X aria-hidden />
           </button>
         </header>
 
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
         {!models && !error && <p className="hint">A carregar...</p>}
         {models && !editable && <p className="hint">Estes jogos usam Elo direto ou estimativas sem histórico.</p>}
         {models && independent && editable && (
@@ -156,9 +166,13 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
                         max={100}
                         step={1}
                         value={draft[id] ?? 0}
-                        onChange={(e) => setDraft(independent
-                          ? { ...draft, [id]: Number(e.target.value) }
-                          : setShare(draft, id, Number(e.target.value)))}
+                        onChange={(e) =>
+                          setDraft(
+                            independent
+                              ? { ...draft, [id]: Number(e.target.value) }
+                              : setShare(draft, id, Number(e.target.value)),
+                          )
+                        }
                       />
                       <output htmlFor={`share-${id}`}>{draft[id] ?? 0}%</output>
                     </div>
@@ -176,14 +190,14 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
 
             {onApply && (
               <div className="controls">
-                <button onClick={() => apply(draft)} disabled={!changed}>
+                <button className="primary" onClick={() => apply(draft)} disabled={!changed}>
                   {usage.size ? "Aplicar e recalcular" : "Aplicar critérios"}
                 </button>
                 <button onClick={() => apply(null)} disabled={!canReset}>
                   Repor predefinidos
                 </button>
                 <button className="link-button" aria-expanded={showInfo} onClick={() => setShowInfo((v) => !v)}>
-                  ⓘ Mais informações
+                  <Info aria-hidden /> Mais informações
                 </button>
               </div>
             )}

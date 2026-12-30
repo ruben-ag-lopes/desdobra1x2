@@ -1,3 +1,4 @@
+import { GameHeading } from "../components/GameHeading";
 import { SeletorConcurso } from "../components/SeletorConcurso";
 import { useEffect, useState } from "react";
 import { conferirCodigo, getUltimoCodigo, type CodeGame } from "../api/client";
@@ -25,10 +26,19 @@ function UltimoCodigoCard({ sorteio, anterior = false }: { sorteio: UltimoCodigo
             </tr>
           </thead>
           <tbody>
+            {!sorteio.premios.length && (
+              <tr>
+                <td colSpan={3}>A tabela de prémios ainda não está disponível. Volta a consultar mais tarde.</td>
+              </tr>
+            )}
             {sorteio.premios.map((p) => (
               <tr key={p.nome}>
                 <td>{p.nome}</td>
-                <td>{p.vencedores_portugal != null ? `${p.vencedores_portugal} (PT) / ${p.vencedores_total}` : p.vencedores_total}</td>
+                <td>
+                  {p.vencedores_portugal != null
+                    ? `${p.vencedores_portugal} (PT) / ${p.vencedores_total}`
+                    : p.vencedores_total}
+                </td>
                 <td>{p.valor}</td>
               </tr>
             ))}
@@ -64,12 +74,9 @@ export function CodigoTab({ game, title }: Props) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    setSorteio(null);
-    setSorteioError(null);
-    setResultado(null);
     getUltimoCodigo(game)
       .then(setSorteio)
-      .catch((e) => setSorteioError(String(e)));
+      .catch((e) => setSorteioError(mensagemErro(e)));
   }, [game]);
 
   async function handleConferir(e: React.FormEvent) {
@@ -88,15 +95,26 @@ export function CodigoTab({ game, title }: Props) {
 
   return (
     <div className="tab-content">
-      <h2>{title}</h2>
-      {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
+      <GameHeading title={title} />
+      {!sorteio && !sorteioError && (
+        <div role="status">
+          <p className="pending">A carregar resultados…</p>
+          <div className="skeleton" aria-hidden="true" />
+        </div>
+      )}
+      {sorteioError && (
+        <p role="alert" className="error">
+          Resultados indisponíveis. {sorteioError} Volta a consultar mais tarde.
+        </p>
+      )}
       {sorteio && <UltimoCodigoCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoCodigoCard sorteio={sorteio.anterior} anterior />}
 
       <section className="conferir">
         <h3>Conferir o meu código</h3>
         <form
-          className="controls" onSubmit={handleConferir}
+          className="controls"
+          onSubmit={handleConferir}
           onChange={() => {
             setResultado(null);
             setError(null);
@@ -104,22 +122,37 @@ export function CodigoTab({ game, title }: Props) {
         >
           <SeletorConcurso sorteio={sorteio} valor={concurso} escolher={setEscolha} disabled={loading} />
           <label>
-            Código:
-            <input disabled={loading} type="text" value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="QRX13538" required />
+            Código do bilhete
+            <input
+              disabled={loading}
+              type="text"
+              autoComplete="off"
+              aria-invalid={!!error}
+              aria-describedby={error ? "form-error" : undefined}
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value)}
+              placeholder="QRX13538"
+              required
+            />
           </label>
-          <button type="submit" disabled={loading || !concurso}>
-            {loading ? "A verificar..." : "Verificar"}
+          <button className="primary" type="submit" disabled={loading || !concurso}>
+            {loading ? "A verificar..." : "Verificar código"}
           </button>
         </form>
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="error" role="alert" id="form-error">
+            {error}
+          </p>
+        )}
         {resultado && (
           <div role="status">
-            <p>Concurso {resultado.concurso} — {formatDate(resultado.data_sorteio)}</p>
+            <p>
+              Concurso {resultado.concurso} — {formatDate(resultado.data_sorteio)}
+            </p>
             <ResultadoCodigo r={resultado} />
           </div>
         )}
       </section>
-
     </div>
   );
 }

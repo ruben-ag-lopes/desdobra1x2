@@ -13,6 +13,7 @@ export function Caixas({ numeros, extra = [], neutra = false }: Props) {
           {n}
         </span>
       ))}
+      {extra.length > 0 && <span className="plus">+</span>}
       {extra.map((n, i) => (
         <span key={`e${i}`} className="caixa extra">
           {n}

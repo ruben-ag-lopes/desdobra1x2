@@ -1,3 +1,4 @@
+import { Check, PencilLine, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   getContestMatches,
@@ -9,6 +10,7 @@ import {
 } from "../api/client";
 import { CopyButton } from "../components/CopyButton";
 import { CriteriaDialog } from "../components/CriteriaDialog";
+import { GameHeading } from "../components/GameHeading";
 import { DrawInfo } from "../components/DrawInfo";
 import type {
   Criteria,
@@ -21,7 +23,7 @@ import type {
 } from "../api/types";
 import { isCriteriaCustom, loadCriteria, saveCriteria } from "../criteriaProfile";
 import { OUTCOMES, pickLabel, togglePick } from "../picks";
-import { formatDate } from "../format";
+import { formatDate, mensagemErro } from "../format";
 
 function formatNumber(n: number): string {
   return n.toLocaleString("pt-PT");
@@ -34,12 +36,12 @@ function UltimoConcursoCard({ concurso, anterior = false }: { concurso: UltimoCo
         {anterior ? "Concurso anterior" : "Último concurso"}: {concurso.concurso} — {formatDate(concurso.data_concurso)}
       </h3>
       <div className="table-scroll">
-        <table className="prize-table">
+        <table className="fixtures-table">
           <thead>
             <tr>
               <th>Jogo</th>
-              <th></th>
-              <th>Result.</th>
+              <th>Equipas</th>
+              <th>Resultado</th>
             </tr>
           </thead>
           <tbody>
@@ -65,6 +67,11 @@ function UltimoConcursoCard({ concurso, anterior = false }: { concurso: UltimoCo
             </tr>
           </thead>
           <tbody>
+            {!concurso.premios.length && (
+              <tr>
+                <td colSpan={3}>A tabela de prémios ainda não está disponível. Volta a consultar mais tarde.</td>
+              </tr>
+            )}
             {concurso.premios.map((p) => (
               <tr key={p.nome}>
                 <td>{p.nome}</td>
@@ -105,6 +112,7 @@ function newMatch(home = "", away = "", competition = ""): MatchInput {
   };
 }
 
+const LOADING_MATCHES = "A obter jogos do concurso…";
 const MAX_APOSTAS = 500; // same limit as the backend (app/models.py)
 const MAX_JOGOS = 20;
 
@@ -120,7 +128,7 @@ function bestPick(p: ResultProbabilities): string {
 
 function formatProb(p: ResultProbabilities, outcome: Outcome, value: number): string {
   if (p.fixed_results.length === 2 && !p.fixed_results.includes(outcome)) return "—";
-  return `${(value * 100).toFixed(1)}%`;
+  return value.toLocaleString("pt-PT", { style: "percent", minimumFractionDigits: 1 });
 }
 
 /** Model id -> numbers (1-based) of the games it predicted; fixed games are left out. */
@@ -156,12 +164,16 @@ export function TotobolaTab({ game, title }: Props) {
   useEffect(() => {
     let active = true;
     getTotobolaDraws()
-      .then((items) => { if (active) setDraws(items); })
+      .then((items) => {
+        if (active) setDraws(items);
+      })
       .catch((e) => {
-        const ref = String(e).match(/\(ref: [a-f0-9]+\)/i)?.[0] ?? "";
+        const ref = mensagemErro(e).match(/\(ref: [a-f0-9]+\)/i)?.[0] ?? "";
         if (active) setDrawsError(`Calendário indisponível. Podes adicionar jogos manualmente. ${ref}`);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [attempt]);
 
   useEffect(() => {
@@ -171,11 +183,9 @@ export function TotobolaTab({ game, title }: Props) {
   }, []);
 
   useEffect(() => {
-    setUltimoConcurso(null);
-    setUltimoConcursoError(null);
     getUltimoConcursoTotobola(game)
       .then(setUltimoConcurso)
-      .catch((e) => setUltimoConcursoError(String(e)));
+      .catch((e) => setUltimoConcursoError(mensagemErro(e)));
   }, [game]);
 
   const activeDraw = draws?.find((d) => d.game === game);
@@ -194,7 +204,7 @@ export function TotobolaTab({ game, title }: Props) {
   function loadOfficialMatches() {
     if (!contestId) return;
     const version = ++fixturesVersion.current;
-    setMatchesStatus("A obter jogos do concurso...");
+    setMatchesStatus(LOADING_MATCHES);
     getContestMatches(contestId)
       .then((fixtures) => {
         if (version !== fixturesVersion.current) return;
@@ -208,7 +218,7 @@ export function TotobolaTab({ game, title }: Props) {
       })
       .catch((e) => {
         if (version !== fixturesVersion.current) return;
-        setMatchesStatus(`Não foi possível obter os jogos automaticamente (${e}). Adiciona-os com "+ Adicionar jogo".`);
+        setMatchesStatus(`Não foi possível obter os jogos automaticamente. ${mensagemErro(e)} Usa «Adicionar jogo».`);
       });
   }
 
@@ -239,6 +249,7 @@ export function TotobolaTab({ game, title }: Props) {
     if (matches.length) handleCalcular(next, !result?.apostas.length);
   }
 
+  const loadingMatches = matchesStatus === LOADING_MATCHES;
   const nFixed = matches.filter((m) => m.fixed_results.length === 1).length;
   const nDouble = matches.filter((m) => m.fixed_results.length === 2).length;
   const nFree = matches.length - nFixed - nDouble;
@@ -252,7 +263,7 @@ export function TotobolaTab({ game, title }: Props) {
       const res = await postDesdobramento(matches, nApostas, activeDraw, criteriaOverride, apenasProbabilidades);
       if (version === calculationVersion.current) setResult(res);
     } catch (e) {
-      if (version === calculationVersion.current) setError(String(e));
+      if (version === calculationVersion.current) setError(mensagemErro(e));
     } finally {
       if (version === calculationVersion.current) setLoading(false);
     }
@@ -267,7 +278,7 @@ export function TotobolaTab({ game, title }: Props) {
       const res = await postResumo(result.probabilities, nApostas);
       if (version === calculationVersion.current) setResumo(res.resumo);
     } catch (e) {
-      if (version === calculationVersion.current) setResumoError(String(e));
+      if (version === calculationVersion.current) setResumoError(mensagemErro(e));
     } finally {
       if (version === calculationVersion.current) setResumoLoading(false);
     }
@@ -275,65 +286,109 @@ export function TotobolaTab({ game, title }: Props) {
 
   return (
     <div className="tab-content">
-      <h2>{title}</h2>
-
-      <DrawInfo draw={draws ? (activeDraw ?? null) : undefined} error={drawsError} />
+      <GameHeading title={title} football>
+        <DrawInfo draw={draws ? (activeDraw ?? null) : undefined} error={drawsError} />
+      </GameHeading>
       {drawsError && (
-        <button onClick={() => { setDrawsError(null); setAttempt(attempt + 1); }}>Tentar novamente</button>
+        <button
+          onClick={() => {
+            setDrawsError(null);
+            setAttempt(attempt + 1);
+          }}
+        >
+          Tentar novamente
+        </button>
       )}
 
-      {matchesStatus && <p className="hint">{matchesStatus}</p>}
-      <div className="controls">
-        <button onClick={loadOfficialMatches} disabled={!contestId}>
-          Recarregar jogos do concurso
+      <div className="fixture-heading">
+        <h3>Jogos do concurso</h3>
+        <button onClick={loadOfficialMatches} disabled={!contestId || loadingMatches}>
+          <RefreshCw aria-hidden /> Recarregar jogos
         </button>
       </div>
-      {matches.length > 0 && (
-        <p className="hint">
-          Um resultado escolhido fica fixo em todas as apostas. Dois resultados formam uma dupla: as apostas só usam
-          esses dois. Clica outra vez para desfazer.{" "}
-          {nFixed + nDouble > 0 && `${nFixed} fixo(s) · ${nDouble} dupla(s) · ${nFree} livre(s).`}
+      {matchesStatus && (
+        <p className="hint" role="status">
+          {matchesStatus}
         </p>
       )}
-
-      {matches.map((m, i) => (
-        <div key={m.id} className={`match-row ${pickClass(m.fixed_results)}`}>
-          <span className="match-number">{m.competition === "Super 14" ? "S14" : i + 1}</span>
-          <input
-            placeholder="Equipa da casa"
-            value={m.home_team}
-            onChange={(e) => updateMatch(m.id, { home_team: e.target.value })}
-          />
-          <span>vs</span>
-          <input
-            placeholder="Equipa visitante"
-            value={m.away_team}
-            onChange={(e) => updateMatch(m.id, { away_team: e.target.value })}
-          />
-          <div className="fix-toggle" role="group" aria-label="Escolher resultado (fixo ou dupla)">
-            {OUTCOMES.map((o) => (
-              <button
-                key={o}
-                className={m.fixed_results.includes(o) ? "active" : ""}
-                aria-pressed={m.fixed_results.includes(o)}
-                onClick={() => updateMatch(m.id, { fixed_results: togglePick(m.fixed_results, o) })}
-              >
-                {o}
-              </button>
-            ))}
+      {!matches.length && !drawsError && (!draws || loadingMatches) && <div className="skeleton" aria-hidden="true" />}
+      {!matches.length && draws && !contestId && !matchesStatus && (
+        <p className="hint">Usa «Adicionar jogo» para inserir as equipas.</p>
+      )}
+      {matches.length > 0 && (
+        <p className="fixture-hint">
+          Escolhe um resultado para o fixar em todas as apostas ou dois para uma dupla. Seleciona de novo para desfazer.
+        </p>
+      )}
+      <div className="fixtures">
+        {!!matches.length && (
+          <div className="match-labels" aria-hidden="true">
+            <span>Jogo</span>
+            <span>
+              Equipa da casa <PencilLine aria-hidden />
+            </span>
+            <span>
+              Equipa visitante <PencilLine aria-hidden />
+            </span>
+            <span>Resultado</span>
           </div>
-        </div>
-      ))}
-
-      <div className="controls">
+        )}
+        {matches.map((m, i) => (
+          <div key={m.id} className={`match-row ${pickClass(m.fixed_results)}`}>
+            <span className="match-number">{m.competition === "Super 14" ? "S14" : i + 1}</span>
+            <label className="team-field">
+              <span aria-hidden>{m.home_team || "Equipa da casa"}</span>
+              <input
+                aria-label={`Jogo ${i + 1}, equipa da casa`}
+                autoComplete="off"
+                placeholder="Equipa da casa"
+                value={m.home_team}
+                onChange={(e) => updateMatch(m.id, { home_team: e.target.value })}
+              />
+            </label>
+            <span className="versus" aria-hidden="true">
+              vs
+            </span>
+            <label className="team-field">
+              <span aria-hidden>{m.away_team || "Equipa visitante"}</span>
+              <input
+                aria-label={`Jogo ${i + 1}, equipa visitante`}
+                autoComplete="off"
+                placeholder="Equipa visitante"
+                value={m.away_team}
+                onChange={(e) => updateMatch(m.id, { away_team: e.target.value })}
+              />
+            </label>
+            <div className="fix-toggle" role="group" aria-label={`Resultado do jogo ${i + 1}, fixo ou dupla`}>
+              {OUTCOMES.map((o) => (
+                <button
+                  key={o}
+                  aria-label={o === "1" ? "1, vitória da casa" : o === "X" ? "X, empate" : "2, vitória visitante"}
+                  className={m.fixed_results.includes(o) ? "active" : ""}
+                  aria-pressed={m.fixed_results.includes(o)}
+                  onClick={() => updateMatch(m.id, { fixed_results: togglePick(m.fixed_results, o) })}
+                >
+                  {m.fixed_results.includes(o) && <Check aria-hidden />}
+                  {o}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="selection-summary" role="status">
+        {nFixed + nDouble > 0 && `Fixos: ${nFixed} · Duplas: ${nDouble} · Livres: ${nFree}`}
+      </p>
+      <div className="controls bet-actions">
         <button onClick={addMatch} disabled={matches.length >= MAX_JOGOS}>
-          + Adicionar jogo
+          <Plus aria-hidden /> Adicionar jogo
         </button>
         {matches.length >= MAX_JOGOS && <span className="hint">Limite de {MAX_JOGOS} jogos atingido.</span>}
         <label>
-          Nº de apostas no desdobramento:
+          N.º de apostas
           <input
             type="number"
+            inputMode="numeric"
             min={1}
             max={MAX_APOSTAS}
             value={nApostas}
@@ -353,18 +408,30 @@ export function TotobolaTab({ game, title }: Props) {
           onApply={applyCriteria}
           disabled={loading}
         />
-        <button onClick={() => handleCalcular()} disabled={loading || matches.length === 0}>
-          {loading ? "A calcular..." : "Calcular"}
+        <button className="primary" onClick={() => handleCalcular()} disabled={loading || matches.length === 0}>
+          {loading ? "A calcular…" : "Calcular apostas"}
         </button>
         <button onClick={() => handleCalcular(criteria, true)} disabled={loading || matches.length === 0}>
           Calcular probabilidades
         </button>
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
 
+      {loading && (
+        <p className="pending" role="status">
+          A calcular as probabilidades dos jogos…
+        </p>
+      )}
       {result && (
         <div className="result">
+          <span className="sr-only" role="status">
+            Cálculo concluído.
+          </span>
           <div className="result-heading">
             <h3>
               Probabilidades calculadas
@@ -424,7 +491,11 @@ export function TotobolaTab({ game, title }: Props) {
               <button onClick={handleExplicar} disabled={resumoLoading}>
                 {resumoLoading ? "A gerar resumo..." : "Explicar este desdobramento"}
               </button>
-              {resumoError && <p className="error">{resumoError}</p>}
+              {resumoError && (
+                <p className="error" role="alert">
+                  {resumoError}
+                </p>
+              )}
               {resumo && (
                 <>
                   <p>{resumo}</p>
@@ -436,52 +507,70 @@ export function TotobolaTab({ game, title }: Props) {
 
           {result.apostas.length > 0 && (
             <>
-            <h3>Desdobramento ({result.apostas.length} apostas)</h3>
-            <div className="controls">
-              <CopyButton text={result.apostas.map((a) => a.join(" ")).join("\n")} label="Copiar apostas (1 por linha)" />
-              <CopyButton
-                text={result.apostas.map((a) => a.join("\t")).join("\n")}
-                label="Copiar para folha de cálculo"
-              />
-              <CopyButton
-                text={result.probabilities
-                  .map((p, j) => `${j + 1}. ${p.home_team}-${p.away_team}: ${result.apostas.map((a) => a[j]).join(" ")}`)
-                  .join("\n")}
-                label="Copiar jogo a jogo"
-              />
-            </div>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    {result.probabilities.map((p, j) => (
-                      <th key={p.match_id} className={pickClass(p.fixed_results)} title={`${p.home_team}-${p.away_team}`}>
-                        {j + 1}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.apostas.map((aposta, i) => (
-                    <tr key={i}>
-                      <td>{i + 1}</td>
-                      {aposta.map((o, j) => (
-                        <td key={j} className={pickClass(result.probabilities[j].fixed_results)}>
-                          {o}
-                        </td>
+              <h3>Desdobramento ({result.apostas.length} apostas)</h3>
+              <div className="controls">
+                <CopyButton
+                  text={result.apostas.map((a) => a.join(" ")).join("\n")}
+                  label="Copiar apostas (1 por linha)"
+                />
+                <CopyButton
+                  text={result.apostas.map((a) => a.join("\t")).join("\n")}
+                  label="Copiar para folha de cálculo"
+                />
+                <CopyButton
+                  text={result.probabilities
+                    .map(
+                      (p, j) => `${j + 1}. ${p.home_team}-${p.away_team}: ${result.apostas.map((a) => a[j]).join(" ")}`,
+                    )
+                    .join("\n")}
+                  label="Copiar jogo a jogo"
+                />
+              </div>
+              <div className="table-scroll" tabIndex={0} role="region" aria-label="Apostas por jogo">
+                <table className="bets-table">
+                  <thead>
+                    <tr>
+                      <th aria-label="Aposta">#</th>
+                      {result.probabilities.map((p, j) => (
+                        <th
+                          key={p.match_id}
+                          className={pickClass(p.fixed_results)}
+                          title={`${p.home_team}-${p.away_team}`}
+                        >
+                          {j + 1}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {result.apostas.map((aposta, i) => (
+                      <tr key={i}>
+                        <td>{i + 1}</td>
+                        {aposta.map((o, j) => (
+                          <td key={j} className={pickClass(result.probabilities[j].fixed_results)}>
+                            {o}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </div>
       )}
 
-      {ultimoConcursoError && <p className="hint">Não foi possível obter o último concurso ({ultimoConcursoError}).</p>}
+      {!ultimoConcurso && !ultimoConcursoError && (
+        <p className="pending" role="status">
+          A carregar resultados…
+        </p>
+      )}
+      {ultimoConcursoError && (
+        <p role="alert" className="error">
+          Resultados indisponíveis. {ultimoConcursoError} Volta a consultar mais tarde.
+        </p>
+      )}
       {ultimoConcurso && <UltimoConcursoCard concurso={ultimoConcurso} />}
       {ultimoConcurso?.anterior && <UltimoConcursoCard concurso={ultimoConcurso.anterior} anterior />}
     </div>

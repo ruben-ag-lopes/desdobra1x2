@@ -1,3 +1,5 @@
+import { MessageSquare, X } from "lucide-react";
+import { mensagemErro } from "../format";
 import { useRef, useState } from "react";
 import { postFeedback } from "../api/client";
 
@@ -28,7 +30,7 @@ export function SuggestionForm() {
       setContacto("");
       setEmpresa("");
     } catch (e) {
-      setError(String(e));
+      setError(mensagemErro(e));
     } finally {
       setSending(false);
     }
@@ -37,22 +39,23 @@ export function SuggestionForm() {
   return (
     <>
       <button className="link-button suggestion-link" onClick={open}>
-        💬 Sugestões
+        <MessageSquare aria-hidden /> Sugestões
       </button>
       <dialog
         ref={dialogRef}
         className="suggestion-dialog"
+        aria-label="Enviar sugestão"
         onClick={(e) => e.target === dialogRef.current && dialogRef.current?.close()}
       >
         <header>
           <h3>Tens uma sugestão?</h3>
           <button aria-label="Fechar" onClick={() => dialogRef.current?.close()}>
-            ✕
+            <X aria-hidden />
           </button>
         </header>
 
         {sent ? (
-          <p>Obrigado! A tua sugestão foi enviada.</p>
+          <p role="status">Obrigado! A tua sugestão foi enviada.</p>
         ) : (
           <form onSubmit={handleSubmit}>
             {/* Honeypot: invisible to people, tabIndex -1 keeps keyboard users away from it too. */}
@@ -79,12 +82,17 @@ export function SuggestionForm() {
             <input
               id="suggestion-contacto"
               type="email"
+              autoComplete="email"
               value={contacto}
               onChange={(e) => setContacto(e.target.value)}
             />
-            {error && <p className="error">{error}</p>}
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
             <div className="controls">
-              <button type="submit" disabled={sending || !mensagem.trim()}>
+              <button className="primary" type="submit" disabled={sending || !mensagem.trim()}>
                 {sending ? "A enviar..." : "Enviar"}
               </button>
             </div>

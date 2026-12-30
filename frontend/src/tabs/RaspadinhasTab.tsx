@@ -1,3 +1,4 @@
+import { GameHeading } from "../components/GameHeading";
 import { useEffect, useState } from "react";
 import { noticiasRecentes } from "./raspadinhas";
 import { catalogo as inicial } from "./catalogoRaspadinhas";
@@ -11,11 +12,13 @@ export function RaspadinhasTab() {
   const [catalogo, setCatalogo] = useState(inicial);
   useEffect(() => {
     let active = true;
-    getCatalogoRaspadinhas().then((atual) => {
-      if (active && atual.jogos.length && atual.consulta >= inicial.consulta) setCatalogo(atual);
-    }).catch(() => {
-      // Manter a lista datada incluída na aplicação.
-    });
+    getCatalogoRaspadinhas()
+      .then((atual) => {
+        if (active && atual.jogos.length && atual.consulta >= inicial.consulta) setCatalogo(atual);
+      })
+      .catch(() => {
+        // Manter a lista datada incluída na aplicação.
+      });
     const timer = window.setInterval(() => setAgora(new Date()), 60000);
     return () => {
       active = false;
@@ -25,12 +28,14 @@ export function RaspadinhasTab() {
   const artigos = noticiasRecentes(agora);
   return (
     <div className="tab-content">
-      <h2>Raspadinhas</h2>
+      <GameHeading title="Raspadinhas" />
       <details className="raspadinhas-catalogo">
         <summary>Raspadinhas disponíveis nos pontos de venda ({catalogo.jogos.length})</summary>
         <p className="hint">
           Lista consultada em {data.format(new Date(catalogo.consulta))}.{" "}
-          <a href={catalogo.fonte} target="_blank" rel="noopener noreferrer">Ver catálogo dos Jogos Santa Casa ↗</a>
+          <a href={catalogo.fonte} target="_blank" rel="noopener noreferrer">
+            Ver catálogo dos Jogos Santa Casa ↗
+          </a>
         </p>
         <ul>
           {catalogo.jogos.map((jogo) => (
@@ -47,10 +52,17 @@ export function RaspadinhasTab() {
       {artigos.map((n) => (
         <article className="ultimo-sorteio noticia" key={n.url}>
           <time dateTime={n.premio}>Prémio de {data.format(new Date(n.premio))}</time>
-          <h3>{moeda.format(n.euros)} · {n.local}</h3>
-          <p>Raspadinha premiada · <strong>{n.raspadinha ?? "Nome não indicado na notícia"}</strong> · {moeda.format(n.preco)}</p>
+          <h3>
+            {moeda.format(n.euros)} · {n.local}
+          </h3>
+          <p>
+            Raspadinha premiada · <strong>{n.raspadinha ?? "Nome não indicado na notícia"}</strong> ·{" "}
+            {moeda.format(n.preco)}
+          </p>
           <p>{n.resumo}</p>
-          <a href={n.url} target="_blank" rel="noopener noreferrer">Ler notícia · {n.fonte} ↗</a>
+          <a href={n.url} target="_blank" rel="noopener noreferrer">
+            Ler notícia · {n.fonte} ↗
+          </a>
           {" · "}Publicado em <time dateTime={n.publicacao}>{data.format(new Date(n.publicacao))}</time>
         </article>
       ))}

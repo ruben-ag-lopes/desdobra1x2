@@ -6,8 +6,11 @@ export function formatDate(iso: string): string {
 export function mensagemErro(e: unknown): string {
   const texto = (e instanceof Error ? e.message : String(e)).replace(/^\d+: /, "");
   try {
-    return JSON.parse(texto).detail ?? texto;
+    const detail = JSON.parse(texto).detail;
+    return typeof detail === "string" ? detail : "Verifica os dados introduzidos e tenta novamente.";
   } catch {
-    return texto;
+    return e instanceof TypeError || texto.startsWith("<")
+      ? "Não foi possível contactar o serviço. Verifica a ligação e tenta novamente."
+      : texto;
   }
 }

@@ -21,7 +21,7 @@ export function SeletorConcurso({ sorteio, valor, escolher, disabled }: Props) {
       <select value={valor} onChange={(e) => escolher(e.target.value)} disabled={disabled}>
         {concursos.map((c) => (
           <option key={c.concurso} value={c.concurso}>
-            {c.concurso} — {formatDate(c.data_sorteio)}
+            {c.concurso.split(" - ")[0]} · {formatDate(c.data_sorteio)}
           </option>
         ))}
       </select>

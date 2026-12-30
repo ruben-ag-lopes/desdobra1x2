@@ -26,8 +26,8 @@ function Resultado({ r }: { r: ConferirResponse }) {
   if (!r.tabela_disponivel) {
     return (
       <p className="hint">
-        A tabela de prémios do concurso {r.concurso} ({dataSorteio}) ainda não está disponível. Volta a verificar
-        mais tarde.
+        A tabela de prémios do concurso {r.concurso} ({dataSorteio}) ainda não está disponível. Volta a verificar mais
+        tarde.
       </p>
     );
   }
@@ -96,7 +96,10 @@ export function ConferirAposta({ game, sorteio }: Props) {
         }}
       >
         <SeletorConcurso sorteio={sorteio} valor={concurso} escolher={setEscolha} disabled={loading} />
-        <div className="caixas entrada">
+        <p className="hint" id="key-help">
+          Números de 1 a {max} · {extra > 1 ? "Estrelas" : "Extra"} de 1 a {maxExtra}
+        </p>
+        <div className="caixas entrada" role="group" aria-label="Números e extras">
           {valores.map((v, i) => (
             <input
               key={i}
@@ -106,6 +109,8 @@ export function ConferirAposta({ game, sorteio }: Props) {
               className={i >= numeros ? "caixa extra" : "caixa"}
               disabled={loading}
               inputMode="numeric"
+              autoComplete="off"
+              aria-describedby={error ? "key-help key-error" : "key-help"}
               value={v}
               onChange={(e) => mudar(i, e.target.value)}
               aria-label={i >= numeros ? `Extra ${i - numeros + 1}` : `Número ${i + 1}`}
@@ -115,12 +120,16 @@ export function ConferirAposta({ game, sorteio }: Props) {
         </div>
         <div className="controls">
           <button type="submit" disabled={loading || !concurso}>
-            {loading ? "A verificar..." : "Verificar"}
+            {loading ? "A verificar..." : "Verificar aposta"}
           </button>
         </div>
       </form>
-      {error && <p className="error">{error}</p>}
-      {resultado && <Resultado r={resultado} />}
+      {error && (
+        <p className="error" id="key-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div role="status">{resultado && <Resultado r={resultado} />}</div>
     </section>
   );
 }

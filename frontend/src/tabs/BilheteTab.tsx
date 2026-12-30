@@ -1,3 +1,4 @@
+import { GameHeading } from "../components/GameHeading";
 import { SeletorConcurso } from "../components/SeletorConcurso";
 import { FrequenciaTable } from "../components/FrequenciaTable";
 import { useEffect, useState } from "react";
@@ -30,6 +31,11 @@ function UltimoBilheteCard({ sorteio, anterior = false }: { sorteio: UltimoBilhe
             </tr>
           </thead>
           <tbody>
+            {!sorteio.premios.length && (
+              <tr>
+                <td colSpan={3}>A tabela de prémios ainda não está disponível. Volta a consultar mais tarde.</td>
+              </tr>
+            )}
             {sorteio.premios.map((p) => (
               <tr key={p.nome}>
                 <td>{p.nome}</td>
@@ -70,6 +76,7 @@ function ResultadoBilhete({ r }: { r: ConferirBilheteResponse }) {
 
 export function BilheteTab({ game, title }: Props) {
   const [frequencia, setFrequencia] = useState<import("../api/types").FrequenciaResponse | null>(null);
+  const [frequencyError, setFrequencyError] = useState(false);
   const [sorteio, setSorteio] = useState<UltimoBilhete | null>(null);
   const [sorteioError, setSorteioError] = useState<string | null>(null);
   const [bilhete, setBilhete] = useState("");
@@ -78,20 +85,25 @@ export function BilheteTab({ game, title }: Props) {
   const [resultado, setResultado] = useState<ConferirBilheteResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
   const [sugestao, setSugestao] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    setFrequencia(null);
-    getFrequencia(game).then((value) => { if (active) setFrequencia(value); }).catch(() => {});
-    setSorteio(null);
-    setSorteioError(null);
-    setResultado(null);
-    setSugestao(null);
+    getFrequencia(game)
+      .then((value) => {
+        if (active) setFrequencia(value);
+      })
+      .catch(() => {
+        if (active) setFrequencyError(true);
+      });
     getUltimoBilhete(game)
       .then(setSorteio)
-      .catch((e) => setSorteioError(String(e)));
-    return () => { active = false; };
+      .catch((e) => setSorteioError(mensagemErro(e)));
+    return () => {
+      active = false;
+    };
   }, [game]);
 
   async function handleConferir(e: React.FormEvent) {
@@ -109,25 +121,39 @@ export function BilheteTab({ game, title }: Props) {
   }
 
   async function handleSugerir() {
-    setError(null);
+    setSuggesting(true);
+    setSuggestionError(null);
     try {
       setSugestao((await sugerirBilhete(game)).bilhete);
     } catch (err) {
-      setError(mensagemErro(err));
+      setSuggestionError(mensagemErro(err));
+    } finally {
+      setSuggesting(false);
     }
   }
 
   return (
     <div className="tab-content">
-      <h2>{title}</h2>
-      {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
+      <GameHeading title={title} />
+      {!sorteio && !sorteioError && (
+        <div role="status">
+          <p className="pending">A carregar resultados…</p>
+          <div className="skeleton" aria-hidden="true" />
+        </div>
+      )}
+      {sorteioError && (
+        <p role="alert" className="error">
+          Resultados indisponíveis. {sorteioError} Volta a consultar mais tarde.
+        </p>
+      )}
       {sorteio && <UltimoBilheteCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoBilheteCard sorteio={sorteio.anterior} anterior />}
 
       <section className="conferir">
         <h3>Conferir o meu bilhete</h3>
         <form
-          className="controls" onSubmit={handleConferir}
+          className="controls"
+          onSubmit={handleConferir}
           onChange={() => {
             setResultado(null);
             setError(null);
@@ -135,9 +161,12 @@ export function BilheteTab({ game, title }: Props) {
         >
           <SeletorConcurso sorteio={sorteio} valor={concurso} escolher={setEscolha} disabled={loading} />
           <label>
-            Bilhete:
+            Bilhete (5 algarismos)
             <input
               type="text"
+              autoComplete="off"
+              aria-invalid={!!error}
+              aria-describedby={error ? "form-error" : undefined}
               disabled={loading}
               inputMode="numeric"
               value={bilhete}
@@ -146,28 +175,42 @@ export function BilheteTab({ game, title }: Props) {
               required
             />
           </label>
-          <button type="submit" disabled={loading || !concurso}>
-            {loading ? "A verificar..." : "Verificar"}
+          <button className="primary" type="submit" disabled={loading || !concurso}>
+            {loading ? "A verificar..." : "Verificar bilhete"}
           </button>
         </form>
-        {error && <p className="error">{error}</p>}
+        {error && (
+          <p className="error" role="alert" id="form-error">
+            {error}
+          </p>
+        )}
         {resultado && (
           <div role="status">
-            <p>Extração {resultado.concurso} — {formatDate(resultado.data_sorteio)}</p>
+            <p>
+              Extração {resultado.concurso} — {formatDate(resultado.data_sorteio)}
+            </p>
             <ResultadoBilhete r={resultado} />
           </div>
         )}
       </section>
 
+      {frequencyError && <p className="hint">Não foi possível obter as frequências dos concursos recentes.</p>}
       {frequencia && <FrequenciaTable frequencia={frequencia} bilhetes />}
 
       <section className="conferir">
         <h3>Sugestão de bilhete</h3>
         <div className="controls">
-          <button onClick={handleSugerir}>Sugerir bilhete</button>
+          <button onClick={handleSugerir} disabled={suggesting}>
+            {suggesting ? "A gerar…" : "Sugerir bilhete"}
+          </button>
         </div>
+        {suggestionError && (
+          <p className="error" role="alert">
+            {suggestionError}
+          </p>
+        )}
         {sugestao && (
-          <p>
+          <p role="status">
             <strong>{sugestao}</strong> <CopyButton text={sugestao} label="Copiar" />
           </p>
         )}

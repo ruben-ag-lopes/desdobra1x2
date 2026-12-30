@@ -5,8 +5,9 @@ import type { Draw, FrequenciaResponse, LotteryTicket, UltimoSorteio } from "../
 import { CopyButton } from "../components/CopyButton";
 import { ConferirAposta } from "../components/ConferirAposta";
 import { Caixas } from "../components/Caixas";
+import { GameHeading } from "../components/GameHeading";
 import { DrawInfo } from "../components/DrawInfo";
-import { formatDate } from "../format";
+import { formatDate, mensagemErro } from "../format";
 
 interface Props {
   game: "totoloto" | "euromilhoes" | "eurodreams";
@@ -25,7 +26,8 @@ function UltimoSorteioCard({ sorteio, anterior = false }: { sorteio: UltimoSorte
   return (
     <div className="ultimo-sorteio">
       <h3>
-        {anterior ? "Sorteio anterior" : "Último sorteio"}: concurso {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
+        {anterior ? "Sorteio anterior" : "Último sorteio"}: concurso {sorteio.concurso} —{" "}
+        {formatDate(sorteio.data_sorteio)}
       </h3>
       <p className="chave">
         <strong>Chave:</strong>
@@ -41,6 +43,11 @@ function UltimoSorteioCard({ sorteio, anterior = false }: { sorteio: UltimoSorte
             </tr>
           </thead>
           <tbody>
+            {!sorteio.premios.length && (
+              <tr>
+                <td colSpan={3}>A tabela de prémios ainda não está disponível. Volta a consultar mais tarde.</td>
+              </tr>
+            )}
             {sorteio.premios.map((p) => (
               <tr key={p.nome}>
                 <td>{p.nome}</td>
@@ -79,7 +86,7 @@ export function LotteryTab({ game, title }: Props) {
         if (active) setDraw(result);
       })
       .catch((e) => {
-        const ref = String(e).match(/\(ref: [a-f0-9]+\)/i)?.[0] ?? "";
+        const ref = mensagemErro(e).match(/\(ref: [a-f0-9]+\)/i)?.[0] ?? "";
         if (active) setDrawError(`Calendário indisponível. ${ref}`);
       });
     return () => {
@@ -88,14 +95,12 @@ export function LotteryTab({ game, title }: Props) {
   }, [game, drawAttempt]);
 
   useEffect(() => {
-    setSorteio(null);
-    setSorteioError(null);
-    setFrequencia(null);
-    setFrequenciaError(false);
     getUltimoSorteio(game)
       .then(setSorteio)
-      .catch((e) => setSorteioError(String(e)));
-    getFrequencia(game).then(setFrequencia).catch(() => setFrequenciaError(true));
+      .catch((e) => setSorteioError(mensagemErro(e)));
+    getFrequencia(game)
+      .then(setFrequencia)
+      .catch(() => setFrequenciaError(true));
   }, [game]);
 
   async function handleGenerate() {
@@ -105,7 +110,7 @@ export function LotteryTab({ game, title }: Props) {
       const res = await generateLotteryTickets(game, count);
       setTickets(res.tickets);
     } catch (e) {
-      setError(String(e));
+      setError(mensagemErro(e));
     } finally {
       setLoading(false);
     }
@@ -113,8 +118,9 @@ export function LotteryTab({ game, title }: Props) {
 
   return (
     <div className="tab-content">
-      <h2>{title}</h2>
-      <DrawInfo draw={draw} error={drawError} />
+      <GameHeading title={title}>
+        <DrawInfo draw={draw} error={drawError} />
+      </GameHeading>
       {drawError && (
         <button
           onClick={() => {
@@ -125,23 +131,36 @@ export function LotteryTab({ game, title }: Props) {
           Tentar novamente
         </button>
       )}
-      <div className="controls">
+      <form
+        className="controls generator"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleGenerate();
+        }}
+      >
         <label>
-          Nº de apostas:
+          N.º de apostas (1 a 20)
           <input
             type="number"
+            required
+            inputMode="numeric"
+            aria-describedby={error ? "form-error" : undefined}
             min={1}
             max={20}
-            value={count}
+            value={count || ""}
             onChange={(e) => setCount(Number(e.target.value))}
           />
         </label>
-        <button onClick={handleGenerate} disabled={loading}>
-          {loading ? "A gerar..." : "Gerar aposta(s)"}
+        <button type="submit" className="primary" disabled={loading}>
+          {loading ? "A gerar..." : count === 1 ? "Gerar aposta" : "Gerar apostas"}
         </button>
-      </div>
-      {error && <p className="error">{error}</p>}
-      <ul className="tickets">
+      </form>
+      {error && (
+        <p className="error" role="alert" id="form-error">
+          {error}
+        </p>
+      )}
+      <ul className="tickets" aria-live="polite">
         {tickets.map((t, i) => (
           <li key={i}>
             <Caixas numeros={t.numbers} extra={t.extra_numbers} />
@@ -151,7 +170,17 @@ export function LotteryTab({ game, title }: Props) {
       </ul>
       {tickets.length > 0 && <CopyButton text={tickets.map(ticketText).join("\n")} label="Copiar todas" />}
 
-      {sorteioError && <p className="hint">Não foi possível obter o último sorteio ({sorteioError}).</p>}
+      {!sorteio && !sorteioError && (
+        <div role="status">
+          <p className="pending">A carregar resultados…</p>
+          <div className="skeleton" aria-hidden="true" />
+        </div>
+      )}
+      {sorteioError && (
+        <p role="alert" className="error">
+          Resultados indisponíveis. {sorteioError} Volta a consultar mais tarde.
+        </p>
+      )}
       {sorteio && <UltimoSorteioCard sorteio={sorteio} />}
       {sorteio?.anterior && <UltimoSorteioCard sorteio={sorteio.anterior} anterior />}
       <ConferirAposta game={game} sorteio={sorteio} />
