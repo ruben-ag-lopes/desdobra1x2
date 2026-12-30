@@ -28,7 +28,7 @@ export const ALL_IDS: CriterionId[] = ["elo", "casa", "ataque", "defesa", "h2h"]
 export function defaultShares(models: ModelCriteria[], usage: Map<string, number[]>): Shares {
   const raw: Record<string, number> = Object.fromEntries(ALL_IDS.map((i) => [i, 0]));
   for (const m of models) {
-    const games = usage.get(m.modelo)?.length ?? 1;
+    const games = usage.get(m.modelo)?.length ?? (m.jogos_boletim || 1);
     for (const c of m.criterios) {
       if (c.id && TRAINED_IDS.has(c.id) && c.peso) raw[c.id] += games * c.peso;
     }
@@ -48,7 +48,7 @@ export function fullWeights(models: ModelCriteria[], usage: Map<string, number[]
   const raw = Object.fromEntries(ALL_IDS.map((i) => [i, 0])) as Record<CriterionId, number>;
   let games = 0;
   for (const m of models) {
-    const n = usage.get(m.modelo)?.length ?? 1;
+    const n = usage.get(m.modelo)?.length ?? (m.jogos_boletim || 1);
     games += n;
     for (const id of ALL_IDS) {
       const own = m.criterios.find((c) => c.id === id)?.peso ?? 0;

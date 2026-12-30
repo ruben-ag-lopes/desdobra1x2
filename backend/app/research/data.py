@@ -4,14 +4,20 @@ import csv
 import io
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import httpx
 
-# Local CSV cache. On read-only hosts (e.g. Vercel) point DATA_DIR at a writable path such as /tmp/data.
-CACHE_DIR = Path(os.environ.get("DATA_DIR") or Path(__file__).resolve().parents[2] / "data")
+_downloads = ThreadPoolExecutor(max_workers=6)
+_client = httpx.Client(follow_redirects=True, timeout=8)
+
+_default_dir = Path("/tmp") if os.getenv("VERCEL") else Path(__file__).resolve().parents[2] / "data"
+CACHE_DIR = Path(os.environ.get("DATA_DIR") or _default_dir)
 BASE_URL = "https://www.football-data.co.uk/mmz4281/{season}/{league}.csv"
 INTERNATIONAL_URL = "https://raw.githubusercontent.com/martj42/international_results/master/results.csv"
 FIXTURES_URL = "https://www.football-data.co.uk/fixtures.csv"  # upcoming games of 22 leagues, with odds
@@ -53,14 +59,20 @@ def _cached_download(url: str, path: Path, still_changing: bool) -> bytes:
     if path.exists() and not (still_changing and time.time() - path.stat().st_mtime > REFRESH_SECONDS):
         return path.read_bytes()
     try:
-        resp = httpx.get(url, timeout=60, follow_redirects=True)
+        resp = _client.get(url)
         resp.raise_for_status()
     except httpx.HTTPError:
         if path.exists():
             return path.read_bytes()  # offline: keep using the stale copy
         raise
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(resp.content)
+    tmp = NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with tmp:
+            tmp.write(resp.content)
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
     return resp.content
 
 
@@ -72,6 +84,7 @@ def _download(season: str, league: str) -> str:
     return content.decode("utf-8", errors="replace")
 
 
+@lru_cache(maxsize=4096)
 def _parse_date(value: str) -> datetime:
     return datetime.strptime(value, "%d/%m/%Y" if len(value) == 10 else "%d/%m/%y")
 
@@ -102,9 +115,10 @@ def load_league(league: str = "P1", last_start_year: int | None = None, n_season
     """All matches of the last `n_seasons` seasons (default: up to the current one), sorted chronologically."""
     last_start_year = last_start_year or current_season_start()
     matches: list[Match] = []
-    for season in season_codes(last_start_year, n_seasons):
+    files = [_downloads.submit(_download, season, league) for season in season_codes(last_start_year, n_seasons)]
+    for file in files:
         try:
-            text = _download(season, league)
+            text = file.result()
         except httpx.HTTPError:
             continue  # season not published yet
         for row in csv.DictReader(io.StringIO(text.lstrip("﻿"))):
@@ -133,7 +147,7 @@ def load_international(since_year: int = 2010, exclude_friendlies: bool = False)
     matches: list[Match] = []
     for row in csv.DictReader(io.StringIO(content.decode("utf-8", errors="replace"))):
         try:
-            played_on = datetime.strptime(row["date"], "%Y-%m-%d")
+            played_on = datetime.fromisoformat(row["date"])
             if played_on.year < since_year or (exclude_friendlies and row["tournament"] == "Friendly"):
                 continue
             matches.append(

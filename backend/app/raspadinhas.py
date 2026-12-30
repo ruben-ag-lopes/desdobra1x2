@@ -18,7 +18,19 @@ FONTE = "https://www.jogossantacasa.pt/web/JogarLotInst/"
 LISBOA = ZoneInfo("Europe/Lisbon")
 
 
-def parse_catalogo(html: bytes):
+def preco_bilhete(html: bytes, numero: int) -> float | None:
+    soup = BeautifulSoup(html, "html.parser")
+    if not soup.title or not re.search(rf"\bJogo\s+{numero}\b", soup.title.get_text()):
+        return None
+    texto = soup.get_text(" ", strip=True).replace("\x80", "€")
+    match = re.search(
+        r"Preço\s+do\s+bilhete(?:\s+para\s+o\s+apostador)?\s*[-–:\x96]?\s*€\s*(\d+(?:[,.]\d{1,2})?)\b",
+        texto, re.I,
+    )
+    return float(match[1].replace(",", ".")) if match else None
+
+
+def parse_catalogo(html: bytes, consultar_preco=None):
     soup = BeautifulSoup(html, "html.parser")
     jogos = {}
     for row in soup.select("ul.colums li"):
@@ -28,14 +40,18 @@ def parse_catalogo(html: bytes):
         match = re.fullmatch(r"Jogo (\d+)\s*-\s*(.+?)\s*\(data de lançamento .+\)", text)
         if not match or int(match[1]) in jogos:
             raise ValueError("Identificador de raspadinha inválido ou repetido")
-        jogos[int(match[1])] = match[2].replace("\x80", "€").strip()
+        numero = int(match[1])
+        nome = match[2].replace("\x80", "€").strip()
+        link = row.parent.select_one("a[href]")
+        preco = consultar_preco(numero, link["href"] if link else "") if consultar_preco else None
+        jogos[numero] = {"numero": numero, "nome": nome, "preco": preco}
     if not jogos:
         raise ValueError("Catálogo vazio")
 
     def order(item):
-        return unicodedata.normalize("NFKD", item[1]).casefold(), item[0]
+        return -(item["preco"] or 0), unicodedata.normalize("NFKD", item["nome"]).casefold(), item["numero"]
 
-    return [{"numero": number, "nome": name} for number, name in sorted(jogos.items(), key=order)]
+    return sorted(jogos.values(), key=order)
 
 
 def ler_catalogo():
@@ -53,7 +69,22 @@ def ler_catalogo():
 def atualizar_catalogo():
     response = httpx.get(FONTE, timeout=30, follow_redirects=True)
     response.raise_for_status()
-    jogos = parse_catalogo(response.content)
+    anterior = ler_catalogo()
+    precos = {j["numero"]: j.get("preco") for j in anterior["jogos"]} if anterior else {}
+    with httpx.Client(base_url=FONTE, timeout=4) as client:
+        def consultar_preco(numero, caminho):
+            if precos.get(numero):
+                return precos[numero]
+            if not re.fullmatch(r"/web/JogarLotInst/caracteristicasOutras\?contentId=\d+(?:\.\d+)?", caminho):
+                return None
+            try:
+                ficha = client.get(caminho.rsplit("/", 1)[-1])
+                ficha.raise_for_status()
+            except httpx.HTTPError:
+                return None
+            return preco_bilhete(ficha.content, numero)
+
+        jogos = parse_catalogo(response.content, consultar_preco)
     dia = datetime.now(LISBOA).date().isoformat()
     with connection() as run:
         if not os.getenv("DATABASE_URL"):

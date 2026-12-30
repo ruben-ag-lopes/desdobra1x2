@@ -224,6 +224,7 @@ class ModelCriteria(BaseModel):
     """Plain-language description of a prediction model, for the criteria pop-up."""
 
     modelo: str
+    jogos_boletim: int = 0
     titulo: str
     descricao: str
     criterios: list[Criterion]

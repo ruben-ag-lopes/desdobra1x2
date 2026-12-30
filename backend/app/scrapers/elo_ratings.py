@@ -7,6 +7,7 @@ sometimes down, in which case callers fall back to the criteria-based model).
 import csv
 import io
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor, wait
 from urllib.parse import quote
 
 import httpx
@@ -14,6 +15,8 @@ import httpx
 from app.cache import TTLCache
 
 _cache = TTLCache(ttl_seconds=6 * 3600)
+_lookups = ThreadPoolExecutor(max_workers=8)
+_client = httpx.Client(timeout=3)
 
 # Portuguese (Santa Casa) name -> English name used by eloratings.net
 _PT_TO_EN = {
@@ -75,8 +78,8 @@ def _national_table() -> dict[str, float]:
     """English team name (lowercase) -> Elo."""
 
     def _fetch() -> dict[str, float]:
-        names_resp = httpx.get("https://www.eloratings.net/en.teams.tsv", timeout=15)
-        ratings_resp = httpx.get("https://www.eloratings.net/World.tsv", timeout=15)
+        names_resp = _client.get("https://www.eloratings.net/en.teams.tsv")
+        ratings_resp = _client.get("https://www.eloratings.net/World.tsv")
         names_resp.raise_for_status()
         ratings_resp.raise_for_status()
 
@@ -116,7 +119,7 @@ def _club_elo(name: str) -> float | None:
     def _fetch() -> float | None:
         try:
             # clubelo.com has no https, so refuse a rating that is not plausible instead of trusting the wire.
-            resp = httpx.get(f"http://api.clubelo.com/{quote(query, safe='')}", timeout=8)
+            resp = _client.get(f"http://api.clubelo.com/{quote(query, safe='')}")
             resp.raise_for_status()
             rows = list(csv.DictReader(io.StringIO(resp.text)))
             elo = float(rows[-1]["Elo"]) if rows else None
@@ -130,3 +133,12 @@ def _club_elo(name: str) -> float | None:
 def get_elo(team: str) -> float | None:
     """Elo rating for a national team or club, or None if unknown."""
     return _national_elo(team) or _club_elo(team)
+
+
+def get_ratings(teams: list[str], timeout: float) -> dict[str, float | None]:
+    """Partilha o tempo de espera por todas as equipas sem modelo treinado."""
+    jobs = {team: _lookups.submit(get_elo, team) for team in dict.fromkeys(teams) if team.strip()}
+    done, pending = wait(jobs.values(), timeout=timeout)
+    for job in pending:
+        job.cancel()
+    return {team: job.result() for team, job in jobs.items() if job in done}

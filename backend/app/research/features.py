@@ -65,11 +65,11 @@ class FeatureState:
         return {
             "elo_diff": self.elo.get(m.home, INITIAL_ELO) - self.elo.get(m.away, INITIAL_ELO),
             "home_field": 0.0 if m.neutral else 1.0,
-            "home_for": np.mean([g[0] for g in hist_h]) if hist_h else LEAGUE_AVG_GOALS,
-            "home_against": np.mean([g[1] for g in hist_h]) if hist_h else LEAGUE_AVG_GOALS,
-            "away_for": np.mean([g[0] for g in hist_a]) if hist_a else LEAGUE_AVG_GOALS,
-            "away_against": np.mean([g[1] for g in hist_a]) if hist_a else LEAGUE_AVG_GOALS,
-            "h2h": np.mean([d if h == m.home else -d for h, d in past]) if past else 0.0,
+            "home_for": sum(g[0] for g in hist_h) / len(hist_h) if hist_h else LEAGUE_AVG_GOALS,
+            "home_against": sum(g[1] for g in hist_h) / len(hist_h) if hist_h else LEAGUE_AVG_GOALS,
+            "away_for": sum(g[0] for g in hist_a) / len(hist_a) if hist_a else LEAGUE_AVG_GOALS,
+            "away_against": sum(g[1] for g in hist_a) / len(hist_a) if hist_a else LEAGUE_AVG_GOALS,
+            "h2h": sum(d if h == m.home else -d for h, d in past) / len(past) if past else 0.0,
         }
 
     def eligible(self, m: Match) -> bool:

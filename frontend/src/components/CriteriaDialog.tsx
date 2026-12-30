@@ -1,8 +1,8 @@
 import { Info, SlidersHorizontal, X } from "lucide-react";
 import { mensagemErro } from "../format";
 import { useRef, useState } from "react";
-import { getCriterios } from "../api/client";
-import type { Criteria, CriterionId, ModelCriteria, Shares } from "../api/types";
+import { getCriterios, postCriterios } from "../api/client";
+import type { Criteria, CriterionId, MatchInput, ModelCriteria, Shares } from "../api/types";
 import { customOnly, emptyCriteria, isCriteriaCustom } from "../criteriaProfile";
 import {
   ALL_IDS,
@@ -16,6 +16,7 @@ import {
 } from "../shares";
 
 interface Props {
+  matches?: MatchInput[];
   /** Model ids used in the current result, with the (1-based) numbers of the games each one predicted. */
   usage: Map<string, number[]>;
   hasDouble: boolean;
@@ -35,11 +36,11 @@ const LABEL: Record<CriterionId, string> = {
 };
 
 const INFO: Record<CriterionId, string> = {
-  elo: "Pontuação que mede a força de cada equipa e se atualiza depois de cada jogo (ganhar a um adversário forte vale mais). A diferença entre as duas equipas é, em regra, o fator mais importante da previsão.",
-  casa: "A vantagem de jogar em casa: as equipas costumam marcar mais e perder menos no seu estádio.",
-  ataque: "Golos marcados por cada equipa nos últimos 8 jogos.",
-  defesa: "Golos sofridos por cada equipa nos últimos 8 jogos. Quantos menos, mais forte a defesa.",
-  h2h: "Resultados dos últimos 5 jogos entre as duas equipas.",
+  elo: "Cada equipa começa com 1500 pontos. Antes de cada jogo, calculamos D = Elo da casa − Elo do visitante + vantagem de campo. A pontuação esperada da equipa da casa é E = 1 / (1 + 10^(−D/400)). Uma vitória vale 1 ponto, um empate 0,5 e uma derrota 0.",
+  casa: "Na atualização do Elo somamos 60 pontos aos clubes da casa e 100 às seleções anfitriãs. Em campo neutro somamos zero. Na previsão, o modelo estima o efeito de jogar em casa a partir dos resultados históricos da competição.",
+  ataque: "Para cada equipa, dividimos os golos marcados pelo número de jogos anteriores, até oito. Por exemplo, 12 golos em oito jogos dão 1,5 por jogo. O modelo de Poisson combina esta média com a defesa adversária para estimar os golos esperados.",
+  defesa: "Calculamos a média de golos sofridos nos últimos oito jogos disponíveis. Uma média menor indica uma defesa mais eficaz. Ao reduzir este peso, aproximas o valor de cada equipa da média de referência do modelo.",
+  h2h: "Usamos a média da diferença de golos nos últimos cinco encontros disponíveis, sempre na perspetiva de quem joga agora em casa. Uma vitória por 2–0 e uma derrota por 0–1 dão (2 − 1) / 2 = 0,5. Sem encontros anteriores, usamos zero.",
 };
 
 const WEIGHT_NOTE =
@@ -49,15 +50,19 @@ const WEIGHT_NOTE =
 function initialDraft(criteria: Criteria, defaults: Shares, full: Record<CriterionId, number>): Shares {
   const saved = criteria.partilhas;
   const total = ALL_IDS.reduce((sum, i) => sum + (saved[i] ?? 0), 0);
-  if (Object.keys(saved).length === ALL_IDS.length && total === 100) return saved;
+  if (ALL_IDS.every((id) => saved[id] !== undefined) && total === 100) {
+    return Object.fromEntries(ALL_IDS.map((id) => [id, saved[id]]));
+  }
   if (Object.keys(customOnly(criteria.multiplicadores)).length > 0) {
-    return sharesFromMultipliers(criteria.multiplicadores, full);
+    const shares = sharesFromMultipliers(criteria.multiplicadores, full);
+    if (ALL_IDS.some((id) => shares[id])) return shares;
   }
   return defaults;
 }
 
-export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }: Props) {
+export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, disabled }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const requestId = useRef(0);
   const [models, setModels] = useState<ModelCriteria[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Shares>({});
@@ -65,14 +70,12 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
 
   const current = criteria ?? emptyCriteria();
   const trained = (models ?? []).filter((m) => m.criterios.some((c) => c.id && TRAINED_IDS.has(c.id)));
-  const independent = trained.length === 0;
-  const editable = !independent || usage.size === 0;
-  const defaults = independent ? Object.fromEntries(ALL_IDS.map((id) => [id, 100])) : defaultShares(trained, usage);
+  const defaults = defaultShares(trained, usage);
+  const editable = ALL_IDS.some((id) => defaults[id]);
+  const covered = trained.reduce((sum, m) => sum + (usage.get(m.modelo)?.length ?? m.jogos_boletim ?? 0), 0);
   const full = fullWeights(trained, usage);
   const rows = ALL_IDS;
-  const applied = independent
-    ? Object.fromEntries(ALL_IDS.map((id) => [id, Math.round((current.multiplicadores[id] ?? 1) * 100)]))
-    : initialDraft(current, defaults, full);
+  const applied = initialDraft(current, defaults, full);
   const changed = !sameShares(draft, applied);
   const canReset = isCriteriaCustom(current) || !sameShares(draft, defaults);
 
@@ -81,32 +84,28 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
     setModels(null);
     setError(null);
     setShowInfo(false);
-    if (!usage.size) {
-      setModels([]);
-      setDraft(applied);
-      return;
-    }
-    getCriterios([...usage.keys()])
+    const id = ++requestId.current;
+    const request = usage.size ? getCriterios([...usage.keys()]) : postCriterios(matches ?? []);
+    request
       .then((list) => {
+        if (id !== requestId.current) return;
         const used = list.filter((m) => m.criterios.some((c) => c.id && TRAINED_IDS.has(c.id)));
         setDraft(used.length ? initialDraft(current, defaultShares(used, usage), fullWeights(used, usage)) : applied);
         setModels(list);
       })
-      .catch((e) => setError(mensagemErro(e)));
+      .catch((e) => {
+        if (id === requestId.current) setError(mensagemErro(e));
+      });
   }
 
   function apply(next: Shares | null) {
     // Choosing the predefined shares again is the same as resetting: back to the validated models.
     const reset = next === null || sameShares(next, defaults);
-    const multiplicadores = reset
-      ? {}
-      : independent
-        ? customOnly(Object.fromEntries(ALL_IDS.map((id) => [id, (next[id] ?? 100) / 100])))
-        : sharesToMultipliers(next, full);
+    const multiplicadores = reset ? {} : sharesToMultipliers(next, full);
     onApply?.({
       multiplicadores,
       pesosAntigos: reset ? {} : current.pesosAntigos,
-      partilhas: independent || reset || Object.keys(multiplicadores).length === 0 ? {} : next,
+      partilhas: reset ? {} : next,
     });
     dialogRef.current?.close();
   }
@@ -138,15 +137,16 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
           </p>
         )}
         {!models && !error && <p className="hint">A carregar...</p>}
-        {models && !editable && <p className="hint">Estes jogos usam Elo direto ou estimativas sem histórico.</p>}
-        {models && independent && editable && (
-          <p className="hint">
-            Ajusta a influência de cada critério nos modelos treinados. 100% mantém a influência original e 0% anula-a.
-          </p>
-        )}
+        {models && !editable && <p className="hint">Sem pesos disponíveis para estes jogos.</p>}
 
         {models && editable && (
           <>
+            <p className="hint">
+              {covered
+                ? `Os pesos aplicam-se a ${covered} ${covered === 1 ? "jogo com modelo treinado" : "jogos com modelos treinados"}. `
+                : "Sem jogos completos em aberto, usamos a Primeira Liga como referência. "}
+              Ao ajustar um peso, os restantes repartem a diferença para manter o total em 100%.
+            </p>
             <div className="criteria-grid">
               <div className="criteria-grid-row head">
                 <span>Critério</span>
@@ -166,26 +166,18 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
                         max={100}
                         step={1}
                         value={draft[id] ?? 0}
-                        onChange={(e) =>
-                          setDraft(
-                            independent
-                              ? { ...draft, [id]: Number(e.target.value) }
-                              : setShare(draft, id, Number(e.target.value)),
-                          )
-                        }
+                        onChange={(e) => setDraft(setShare(draft, id, Number(e.target.value)))}
                       />
                       <output htmlFor={`share-${id}`}>{draft[id] ?? 0}%</output>
                     </div>
                   )}
                 </div>
               ))}
-              {!independent && (
-                <div className="criteria-grid-row total">
-                  <span>Total</span>
-                  <span>100%</span>
-                  <span>{onApply ? "100%" : ""}</span>
-                </div>
-              )}
+              <div className="criteria-grid-row total">
+                <span>Total</span>
+                <span>100%</span>
+                <span>{onApply && `${ALL_IDS.reduce((sum, id) => sum + (draft[id] ?? 0), 0)}%`}</span>
+              </div>
             </div>
 
             {onApply && (
@@ -208,6 +200,25 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
                   <div key={id}>
                     <dt>{LABEL[id]}</dt>
                     <dd>{INFO[id]}</dd>
+                    {id === "elo" && (
+                      <>
+                        <dd>
+                          A variação é Δ = K × M × (resultado − E). A equipa da casa ganha Δ e a visitante perde Δ.
+                          K vale 25 nos clubes e 40 nas seleções. Para uma diferença de g golos, M vale 1 até um golo,
+                          1,5 para dois e (11 + g) / 8 a partir de três.
+                        </dd>
+                        <dd>
+                          Por exemplo, com dois clubes de 1500 pontos em campo neutro, E = 0,5. Uma vitória por 2–0
+                          transfere 25 × 1,5 × (1 − 0,5) = 18,75 pontos. No início de cada época, os clubes percorrem
+                          25% da distância até aos 1500 pontos.
+                        </dd>
+                        <dd>
+                          Para obter 1X2, o modelo Elo calibrado calcula z = β × (Elo da casa − Elo do visitante) / 400
+                          + efeito de campo. Com σ(x) = 1 / (1 + e^(-x)), temos P(1) = σ(z − θ), P(2) = σ(−z − θ)
+                          e P(X) = 1 − P(1) − P(2). O modelo ajusta β, o efeito de campo e o limiar θ aos jogos da liga.
+                        </dd>
+                      </>
+                    )}
                   </div>
                 ))}
                 {hasDouble && (
@@ -222,7 +233,9 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
                 <div>
                   <dt>Personalizar</dt>
                   <dd>
-                    Um critério a 0% nas previsões predefinidas (por exemplo, o ataque nas ligas de clubes) só passa a
+                    Nos últimos 1000 jogos elegíveis de cada modelo, medimos a soma das variações absolutas de 1, X e 2
+                    ao neutralizar cada critério. Normalizamos as médias para 100% e ponderamos cada modelo pelo número
+                    de jogos do boletim que prevê. Um critério a 0% nas previsões predefinidas só passa a
                     contar quando lhe dás peso. O efeito de cada alteração é medido num modelo que usa os cinco
                     critérios e somado à previsão predefinida.
                   </dd>
@@ -234,7 +247,7 @@ export function CriteriaDialog({ usage, hasDouble, criteria, onApply, disabled }
               {sources.map((dados) => (
                 <p key={dados}>Dados: {dados}</p>
               ))}
-              {!independent && <p>{WEIGHT_NOTE}</p>}
+              <p>{WEIGHT_NOTE}</p>
             </footer>
           </>
         )}

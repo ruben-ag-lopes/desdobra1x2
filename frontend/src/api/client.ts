@@ -37,7 +37,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return resp.json();
 }
 
-export function getCatalogoRaspadinhas(): Promise<typeof import("../tabs/catalogoRaspadinhas").catalogo> {
+export function getCatalogoRaspadinhas(): Promise<import("../tabs/catalogoRaspadinhas").CatalogoRaspadinhas | null> {
   return request("/api/raspadinhas/catalogo");
 }
 
@@ -55,6 +55,10 @@ export function getUltimoConcursoTotobola(game: "totobola" | "totobola_extra"): 
 
 export function getCriterios(modelos: string[]): Promise<ModelCriteria[]> {
   return request(`/api/totobola/criterios?modelos=${encodeURIComponent(modelos.join(","))}`);
+}
+
+export function postCriterios(matches: MatchInput[]): Promise<ModelCriteria[]> {
+  return request("/api/totobola/criterios", { method: "POST", body: JSON.stringify(matches) });
 }
 
 export function postDesdobramento(

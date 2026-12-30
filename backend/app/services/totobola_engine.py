@@ -1,3 +1,4 @@
+from time import monotonic
 from typing import Literal
 
 from app.models import MatchInput, ResultProbabilities
@@ -108,10 +109,11 @@ def _h2h_results(match: MatchInput) -> list[Outcome]:
     return []
 
 
-def _elo_probabilities(match: MatchInput) -> ResultProbabilities | None:
+def _elo_probabilities(match: MatchInput, ratings: dict[str, float | None] | None = None) -> ResultProbabilities | None:
     """1/X/2 probabilities from Elo ratings (nudged by the last meetings), or None when either team is unknown."""
-    home_elo = elo_ratings.get_elo(match.home_team)
-    away_elo = elo_ratings.get_elo(match.away_team)
+    lookup = elo_ratings.get_elo if ratings is None else ratings.get
+    home_elo = lookup(match.home_team)
+    away_elo = lookup(match.away_team)
     if home_elo is None or away_elo is None:
         return None
 
@@ -171,24 +173,29 @@ def calcular_probabilidades_lote(
     `multipliers` only scale the trained models; `legacy_weights`/`home_bonus` only apply to the
     "criterios-v0" fallback (used for matches with no trained model and no live Elo).
     """
+    start = monotonic()
     trained = trained_model.predict_many(
         [(m.home_team, m.away_team) for m in matches], multipliers, [m.competition for m in matches]
     )
+    missing = [team for m, t in zip(matches, trained) if t is None for team in (m.home_team, m.away_team)]
+    remaining = max(0.0, 9.0 - (monotonic() - start))
+    ratings = elo_ratings.get_ratings(missing, min(4.0, remaining)) if missing else {}
     return [
-        _trained_probabilities(m, t) or calcular_probabilidades(m, legacy_weights, home_bonus)
+        _trained_probabilities(m, t) or calcular_probabilidades(m, legacy_weights, home_bonus, ratings)
         for m, t in zip(matches, trained)
     ]
 
 
 def calcular_probabilidades(
-    match: MatchInput, legacy_weights: dict[str, float] | None = None, home_bonus: float | None = None
+    match: MatchInput, legacy_weights: dict[str, float] | None = None, home_bonus: float | None = None,
+    ratings: dict[str, float | None] | None = None,
 ) -> ResultProbabilities:
     """Fallback chain without the trained model (live Elo, then the manual criteria).
 
     `legacy_weights`/`home_bonus` only affect the manual-criteria step (see LEGACY_WEIGHTS_DEFAULT).
     """
 
-    elo_result = _elo_probabilities(match)
+    elo_result = _elo_probabilities(match, ratings)
     if elo_result is not None:
         return elo_result
 

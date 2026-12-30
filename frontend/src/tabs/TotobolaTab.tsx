@@ -402,11 +402,12 @@ export function TotobolaTab({ game, title }: Props) {
           />
         </label>
         <CriteriaDialog
+          matches={matches}
           usage={usage}
           hasDouble={nDouble > 0}
           criteria={criteria}
           onApply={applyCriteria}
-          disabled={loading}
+          disabled={loading || loadingMatches}
         />
         <button className="primary" onClick={() => handleCalcular()} disabled={loading || matches.length === 0}>
           {loading ? "A calcular…" : "Calcular apostas"}

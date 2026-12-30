@@ -1,4 +1,6 @@
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
+from collections import Counter
+
+from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Query, Request, Response
 
 from app.cache import cdn_cache
 from app.models import (
@@ -6,6 +8,8 @@ from app.models import (
     DesdobramentoResponse,
     Draw,
     FixtureInfo,
+    MAX_MATCHES,
+    MatchInput,
     ModelCriteria,
     ResumoRequest,
     ResumoResponse,
@@ -13,7 +17,7 @@ from app.models import (
 )
 from app.rate_limit import limiter
 from app.scrapers import santacasa_calendar, santacasa_results
-from app.services import criteria, resumo_ia, totobola_engine
+from app.services import criteria, resumo_ia, totobola_engine, trained_model
 from app.storage import bigquery
 
 _TOTOBOLA_GAMES = {"totobola", "totobola_extra"}
@@ -97,3 +101,20 @@ def get_criterios(
     described = criteria.describe(versions)
     cdn_cache(response, 3600)
     return described
+
+
+@router.post("/criterios")
+@limiter.limit("20/minute")
+def criterios_boletim(request: Request, matches: list[MatchInput] = Body(max_length=MAX_MATCHES)) -> list[ModelCriteria]:
+    """Identifica os modelos antes de gerar apostas ou registar previsões."""
+    free = [m for m in matches if len(m.fixed_results) != 1 and m.home_team.strip() and m.away_team.strip()]
+    if not free:
+        return criteria.describe([trained_model.BY_CODE["P1"].version])
+    predictions = trained_model.predict_many(
+        [(m.home_team, m.away_team) for m in free], competitions=[m.competition for m in free]
+    )
+    counts = Counter(p[1] for p in predictions if p)
+    return [
+        model.model_copy(update={"jogos_boletim": counts[model.modelo]})
+        for model in criteria.describe(list(counts))
+    ]

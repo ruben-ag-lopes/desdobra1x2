@@ -12,6 +12,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Callable
 
 import numpy as np
@@ -28,6 +29,7 @@ _cache = TTLCache(ttl_seconds=12 * 3600)
 Probs = tuple[float, float, float]
 
 
+@lru_cache(maxsize=4096)
 def plain_name(name: str) -> str:
     stripped = "".join(c for c in unicodedata.normalize("NFD", name) if unicodedata.category(c) != "Mn")
     return " ".join(stripped.lower().split())

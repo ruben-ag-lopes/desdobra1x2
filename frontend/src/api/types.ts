@@ -101,6 +101,7 @@ export interface Criterion {
 
 export interface ModelCriteria {
   modelo: string;
+  jogos_boletim?: number;
   titulo: string;
   descricao: string;
   criterios: Criterion[];

@@ -104,7 +104,9 @@ python -m app.research.backtest --international
 - Os mercados de golos têm ganho modesto sobre a média da liga.
 
 ## Critérios personalizados
-No pop-up "Critérios" há sempre os **cinco critérios** (força das equipas, fator casa, ataque, defesa e confronto direto), com o peso **predefinido** ao lado de uma coluna **personalizada** que soma **sempre 100%**: quando subes um critério, os outros descem na mesma proporção.
+Antes do primeiro cálculo, a janela «Editar critérios» consulta os modelos dos jogos preenchidos através de `POST /api/totobola/criterios`. Cada modelo conta uma vez por jogo que prevê, incluindo duplas. Os fixos ficam de fora. Sem jogos completos em aberto, a Primeira Liga serve de referência. Os jogos com Elo direto ou estimativa sem histórico ficam fora desta personalização.
+
+Os cinco pesos predefinidos e os cinco personalizados somam 100% em cada coluna. Quando ajustas um peso, os restantes repartem a diferença proporcionalmente. Se todos os outros estiverem a zero, repartem a diferença por igual, com arredondamento a pontos percentuais inteiros.
 
 **Do que escolhes ao que o servidor calcula.** O peso de um critério é proporcional ao seu multiplicador vezes o seu peso no modelo completo, por isso o multiplicador é `escolhido ÷ peso`, escalado para que o maior seja 1 (nada é amplificado). Cada variável `x` do critério passa a `neutro + m × (x − neutro)`, onde o valor neutro é a média dos jogos de treino (ou 0 para o Elo, o fator casa e o confronto direto).
 

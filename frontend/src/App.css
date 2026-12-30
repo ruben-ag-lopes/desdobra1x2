@@ -708,6 +708,21 @@ tr:nth-child(even):not(.fixed, .double) {
   padding: var(--space-4) 0;
   list-style: none;
 }
+.raspadinhas-catalogo li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-bottom: var(--line) solid var(--border);
+}
+.raspadinhas-catalogo small {
+  display: block;
+}
+.raspadinhas-catalogo strong {
+  color: var(--accent);
+  white-space: nowrap;
+}
 .noticia {
   gap: var(--space-2);
 }
@@ -821,6 +836,9 @@ body:has(dialog[open]) {
 }
 .criteria-info dd {
   font-size: var(--text-sm);
+}
+.criteria-info dd + dd {
+  margin-top: var(--space-2);
 }
 .custom-tag {
   display: inline-block;

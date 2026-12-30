@@ -1,20 +1,20 @@
 import { GameHeading } from "../components/GameHeading";
 import { useEffect, useState } from "react";
 import { noticiasRecentes } from "./raspadinhas";
-import { catalogo as inicial } from "./catalogoRaspadinhas";
+import { catalogo as inicial, porPreco, type CatalogoRaspadinhas } from "./catalogoRaspadinhas";
 import { getCatalogoRaspadinhas } from "../api/client";
 
-const moeda = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const moeda = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR", minimumFractionDigits: 0 });
 const data = new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "Europe/Lisbon" });
 
 export function RaspadinhasTab() {
   const [agora, setAgora] = useState(() => new Date());
-  const [catalogo, setCatalogo] = useState(inicial);
+  const [catalogo, setCatalogo] = useState<CatalogoRaspadinhas>(inicial);
   useEffect(() => {
     let active = true;
     getCatalogoRaspadinhas()
       .then((atual) => {
-        if (active && atual.jogos.length && atual.consulta >= inicial.consulta) setCatalogo(atual);
+        if (active && atual?.jogos.length && atual.consulta >= inicial.consulta) setCatalogo(atual);
       })
       .catch(() => {
         // Manter a lista datada incluída na aplicação.
@@ -38,9 +38,10 @@ export function RaspadinhasTab() {
           </a>
         </p>
         <ul>
-          {catalogo.jogos.map((jogo) => (
+          {porPreco(catalogo.jogos).map((jogo) => (
             <li key={jogo.numero}>
-              {jogo.nome} <span className="hint">· Jogo {jogo.numero}</span>
+              <span>{jogo.nome} <small className="hint">Jogo {jogo.numero}</small></span>
+              <strong>{jogo.preco == null ? "Por confirmar" : moeda.format(jogo.preco)}</strong>
             </li>
           ))}
         </ul>
