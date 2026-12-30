@@ -45,29 +45,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      retry: ${{ steps.fonte.outputs.retry }}
+      retry: ${{ steps.fonte.outputs.retry == 'true' || steps.sincronizar.outcome == 'failure' }}
     steps: &recolha
       - name: Confirmar ligação à Santa Casa
         id: fonte
         shell: bash
         run: |
           for pagina in SCCartazResult/ JogarTotoloto/; do
-            if curl --silent --show-error --output /dev/null --connect-timeout 6 --max-time 12 \
+            if curl --silent --show-error --fail --location --output /dev/null \
+                --connect-timeout 10 --max-time 25 --retry 1 --retry-delay 10 --retry-connrefused \
                 "https://www.jogossantacasa.pt/web/${pagina}"; then
               exit 0
-            else
-              erro=$?
             fi
-            case "$erro" in
-              6|7|28) continue ;;
-              *) exit "$erro" ;;
-            esac
           done
           if [[ "$GITHUB_JOB" == "resultados" ]]; then
-            echo "::warning::Sem ligação à Santa Casa. A repetir a partir de outro servidor do GitHub."
+            echo "::warning::Páginas da Santa Casa indisponíveis. A repetir noutro servidor."
             echo "retry=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Ambos os servidores ficaram sem ligação à Santa Casa. Não houve atualização."
+            echo "::error::A Santa Casa está inacessível no servidor alternativo. A atualização ficou por concluir."
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -83,18 +78,25 @@ jobs:
       - run: python -m pip install -r backend/requirements.txt
         if: steps.fonte.outputs.retry != 'true'
       - name: Atualizar concursos e resultados no PostgreSQL
+        id: sincronizar
         if: steps.fonte.outputs.retry != 'true'
+        continue-on-error: ${{ github.job == 'resultados' }}
+        shell: bash
         working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          HORARIO: ${{ github.event.schedule }}
         run: |
-          case "${{ github.event_name }}:${{ github.event.schedule }}" in
+          case "$GITHUB_EVENT_NAME:$HORARIO" in
             "workflow_dispatch:"|"schedule:30 7 * * *"|"schedule:30 19 * * *"|"schedule:0 23 * * *") python -m app.sync_draws ;;
             *) python -m app.sync_draws --resultados ;;
           esac
+      - name: Avisar da repetição da sincronização
+        if: github.job == 'resultados' && steps.sincronizar.outcome == 'failure'
+        run: echo "::warning::A sincronização ficou incompleta. A repetir noutro servidor."
   resultados-alternativa:
     needs: resultados
     if: needs.resultados.outputs.retry == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ vars.SORTEIOS_RUNNER_ALTERNATIVO || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps: *recolha

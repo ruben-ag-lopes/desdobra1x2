@@ -24,7 +24,11 @@ O comando pode ser repetido. Para usar a ligação de `backend/.env` em PowerShe
 
 A tarefa `.github/workflows/sync-sorteios.yml` usa o segredo `DATABASE_URL` do repositório. Executa a sincronização completa, incluindo calendários e jogos, às 7h30, 19h30 e 23h00 em `Europe/Lisbon`. Entre as 19h30 e as 23h00, recolhe resultados e prémios dos nove jogos de 15 em 15 minutos com `python -m app.sync_draws --resultados` nas execuções intermédias. O GitHub Actions pode atrasar execuções.
 
-Antes de instalar dependências, a tarefa de resultados verifica a ligação à Santa Casa a partir do servidor Ubuntu do GitHub. Se duas páginas falharem por resolução de nome, ligação ou tempo de espera, o GitHub tenta uma vez num servidor macOS. O primeiro servidor com ligação executa a recolha. Se ambos falharem, o workflow assinala o erro sem abrir a base de dados. A tarefa de raspadinhas é independente.
+Antes de instalar dependências, o servidor Ubuntu do GitHub tenta abrir a página de resultados da Santa Casa. Se falhar, tenta a página do Totoloto. O `curl` segue redirecionamentos, deteta erros HTTP e repete cada pedido uma vez após 10 segundos em caso de falha transitória, como um tempo de espera excedido.
+
+Se as duas páginas falharem ou o comando de sincronização terminar com erro, a tarefa `resultados-alternativa` repete a verificação e a recolha no mesmo modo num servidor Ubuntu ARM64. Nesse caso, consulta o resultado desta segunda tarefa para confirmar a atualização. Uma nova falha fica assinalada como erro. A tarefa de raspadinhas é independente.
+
+Se os servidores do GitHub tiverem dificuldades persistentes em chegar à Santa Casa, a variável de repositório `SORTEIOS_RUNNER_ALTERNATIVO` permite indicar a etiqueta de um servidor de confiança já configurado no GitHub Actions, com acesso à fonte e à base de dados. Por omissão, a etiqueta é `ubuntu-24.04-arm`.
 
 Durante a recolha, uma falha temporária de ligação dá origem a uma segunda tentativa. A tarefa assinala calendários vazios, jogos em falta e resultados atuais sem prémios e continua a atualizar os outros jogos. O arquivo recusa substituir um resultado por outro com menos prémios, resultados de partidas, códigos ou sequências. Se a fonte corrigir oficialmente uma lista para menos entradas, verifica o concurso antes de corrigir o arquivo.
 
