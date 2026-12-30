@@ -44,20 +44,47 @@ jobs:
   resultados:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: backend
-    steps:
+    outputs:
+      retry: ${{ steps.fonte.outputs.retry }}
+    steps: &recolha
+      - name: Confirmar ligação à Santa Casa
+        id: fonte
+        shell: bash
+        run: |
+          for pagina in SCCartazResult/ JogarTotoloto/; do
+            if curl --silent --show-error --output /dev/null --connect-timeout 6 --max-time 12 \
+                "https://www.jogossantacasa.pt/web/${pagina}"; then
+              exit 0
+            else
+              erro=$?
+            fi
+            case "$erro" in
+              6|7|28) continue ;;
+              *) exit "$erro" ;;
+            esac
+          done
+          if [[ "$GITHUB_JOB" == "resultados" ]]; then
+            echo "::warning::Sem ligação à Santa Casa. A repetir a partir de outro servidor do GitHub."
+            echo "retry=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Ambos os servidores ficaram sem ligação à Santa Casa. Não houve atualização."
+            exit 1
+          fi
       - uses: actions/checkout@v4
+        if: steps.fonte.outputs.retry != 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
+        if: steps.fonte.outputs.retry != 'true'
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - run: python -m pip install -r requirements.txt
+      - run: python -m pip install -r backend/requirements.txt
+        if: steps.fonte.outputs.retry != 'true'
       - name: Atualizar concursos e resultados no PostgreSQL
+        if: steps.fonte.outputs.retry != 'true'
+        working-directory: backend
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
@@ -65,3 +92,9 @@ jobs:
             "workflow_dispatch:"|"schedule:30 7 * * *"|"schedule:30 19 * * *"|"schedule:0 23 * * *") python -m app.sync_draws ;;
             *) python -m app.sync_draws --resultados ;;
           esac
+  resultados-alternativa:
+    needs: resultados
+    if: needs.resultados.outputs.retry == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps: *recolha
