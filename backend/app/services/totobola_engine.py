@@ -8,6 +8,7 @@ from app.services import trained_model
 from app.services.elo_formula import ELO_H2H_POINTS, ELO_HOME_ADVANTAGE, elo_1x2
 
 Outcome = Literal["1", "X", "2"]
+TOTOBOLA_DEFAULTS = {"elo": 65, "casa": 15, "ataque": 5, "defesa": 5, "h2h": 10}
 
 # Fallback ("criterios-v0") criteria weights, used only when there's no trained model for a
 # match. They form a pie (share of total influence): each is 0-1 and together sum to 1.0.
@@ -159,6 +160,7 @@ def _trained_probabilities(match: MatchInput, result) -> ResultProbabilities | N
         prob_away=round(prob_away, 4),
         criteria_breakdown={},
         modelo=version,
+        historico_ate=trained_model.historical_dates(version, match.home_team, match.away_team),
     )
 
 
@@ -175,7 +177,8 @@ def calcular_probabilidades_lote(
     """
     start = monotonic()
     trained = trained_model.predict_many(
-        [(m.home_team, m.away_team) for m in matches], multipliers, [m.competition for m in matches]
+        [(m.home_team, m.away_team) for m in matches], multipliers, [m.competition for m in matches],
+        default_shares=TOTOBOLA_DEFAULTS,
     )
     missing = [team for m, t in zip(matches, trained) if t is None for team in (m.home_team, m.away_team)]
     remaining = max(0.0, 9.0 - (monotonic() - start))

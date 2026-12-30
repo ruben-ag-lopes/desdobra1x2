@@ -17,6 +17,7 @@ from bs4 import BeautifulSoup
 
 from app.cache import TTLCache
 from app.scrapers.santacasa_http import fetch_page
+from app.services import draw_schedule
 from app.services.lottery_generator import RULES
 from app.storage import draws as archive
 from app.models import (
@@ -32,6 +33,7 @@ from app.models import (
 )
 
 _result_cache = TTLCache(ttl_seconds=300)
+_special_checks = TTLCache(ttl_seconds=24 * 3600)
 
 _RESULT_URLS = {
     "totoloto": "https://www.jogossantacasa.pt/web/SCCartazResult/totolotoNew",
@@ -272,10 +274,6 @@ def _fetch_frequencia(game: str) -> FrequenciaResponse:
 
 
 def _archived_result(key, fetch, game, model):
-    saved = archive.read_available(archive.latest_results, game, model)
-    if saved:
-        return saved
-
     def load():
         result = fetch(game)
         archive.save(result)
@@ -285,7 +283,38 @@ def _archived_result(key, fetch, game, model):
 
     if archive.strict_writes.get():
         return load()
-    return _result_cache.get_or_set(f"{key}:{game}", load)
+
+    instant = datetime.fromisoformat(archive.now())
+    saved, direct, window = archive.read_result(game, model, instant)
+    if saved:
+        direct = direct or bool(archive.missing_result(window, saved))
+        if not saved.premios and archive.result_date(saved) >= window.check:
+            direct = True
+
+    def current():
+        # Uma janela nova deve invalidar uma resposta obtida antes do sorteio.
+        cache_key = f"{key}:{game}:{window.expected or window.check}"
+        result = _result_cache.get_or_set(cache_key, load)
+        if not saved:
+            return result
+        if archive.result_date(result) < archive.result_date(saved):
+            return saved
+        if archive.number(result.concurso) == archive.number(saved.concurso):
+            if len(result.premios) < len(saved.premios):
+                return saved
+            if saved.anterior and not result.anterior:
+                return result.model_copy(update={"anterior": saved.anterior})
+        return result
+
+    if not direct and game in draw_schedule.SPECIAL and archive.result_date(saved) < window.check:
+        # Sem concurso anunciado, procurar novidades uma vez por janela, sem presumir um sorteio.
+        result = archive.prefer_source(saved, True, lambda: _special_checks.get_or_set(f"{game}:{window.check}", current))
+    else:
+        result = archive.prefer_source(saved, direct, current)
+    missing = archive.missing_result(window, result)
+    if missing:
+        return result.model_copy(update={"data_prevista": missing})
+    return result
 
 
 def get_ultimo_sorteio(game: str) -> UltimoSorteio:

@@ -73,9 +73,7 @@ def get_contest_matches(contest_id: str) -> list[FixtureInfo]:
     if not re.fullmatch(rf"\d+|{_INLINE}", contest_id):
         raise ValueError("invalid contest id")
 
-    saved = archive.read_available(archive.fixtures, contest_id)
-    if saved:
-        return saved
+    saved, direct = archive.read_available(archive.fixtures, contest_id)
 
     def fetch():
         items = _fetch_contest_matches(contest_id)
@@ -88,9 +86,13 @@ def get_contest_matches(contest_id: str) -> list[FixtureInfo]:
                 log.exception("Falha ao guardar jogos")
         return items
 
-    if archive.strict_writes.get() or contest_id == _INLINE:
+    if archive.strict_writes.get():
         return fetch()
-    return _cache.get_or_set(f"totobola_matches:{contest_id}", fetch, cache_empty=False)
+    if contest_id == _INLINE:
+        return archive.prefer_source(saved, direct, fetch)
+    return archive.prefer_source(
+        saved, direct, lambda: _cache.get_or_set(f"totobola_matches:{contest_id}", fetch, cache_empty=False)
+    )
 
 
 _TOTOBOLA_TITLE = re.compile(r"concurso\s*n?º?\s*(\d+/\d{4})", re.IGNORECASE)
@@ -168,17 +170,19 @@ def get_totobola_draws() -> list[Draw]:
     Fixtures per concurso come from get_contest_matches().
     """
     games = {"totobola", "totobola_extra"}
-    saved = archive.read_available(archive.active, games)
-    if saved:
-        return [d.model_copy(update={"arquivado": True}) for d in saved]
+    saved, direct = archive.read_available(archive.active, games)
+    archived = [d.model_copy(update={"arquivado": True}) for d in saved or []]
 
     def fetch():
         draws = _fetch_totobola_draws()
         archive.save(*draws)
         return draws
 
-    draws = fetch() if archive.strict_writes.get() else _cache.get_or_set("totobola_draws", fetch, cache_empty=False)
-    return [d for d in draws if not d.fecha_apostas or d.fecha_apostas.isoformat() > archive.now()]
+    def current():
+        draws = fetch() if archive.strict_writes.get() else _cache.get_or_set("totobola_draws", fetch, cache_empty=False)
+        return [d for d in draws if not d.fecha_apostas or d.fecha_apostas.isoformat() > archive.now()]
+
+    return archive.prefer_source(archived, direct, current)
 
 
 _NEXT_DRAW_TITLE = re.compile(r"sorteio\s+(\d+/\d{4})", re.IGNORECASE)
@@ -209,9 +213,8 @@ def get_lottery_draw(game: str) -> Draw | None:
     if game not in ("totoloto", "euromilhoes", "eurodreams"):
         raise ValueError(f"unknown lottery game: {game}")
 
-    saved = archive.read_available(archive.active, {game})
-    if saved:
-        return saved[0].model_copy(update={"arquivado": True})
+    saved, direct = archive.read_available(archive.active, {game})
+    archived = saved[0].model_copy(update={"arquivado": True}) if saved else None
 
     def fetch():
         draw = _fetch_lottery_draw(game)
@@ -222,12 +225,16 @@ def get_lottery_draw(game: str) -> Draw | None:
 
     if archive.strict_writes.get():
         return fetch()
-    key = f"{game}_draw"
-    draw = _cache.get_or_set(key, fetch, cache_empty=False)
-    if draw and draw.fecha_apostas and draw.fecha_apostas.isoformat() <= archive.now():
-        _cache.discard(key)
-        return _cache.get_or_set(key, fetch, cache_empty=False)
-    return draw
+
+    def current():
+        key = f"{game}_draw"
+        draw = _cache.get_or_set(key, fetch, cache_empty=False)
+        if draw and draw.fecha_apostas and draw.fecha_apostas.isoformat() <= archive.now():
+            _cache.discard(key)
+            return _cache.get_or_set(key, fetch, cache_empty=False)
+        return draw
+
+    return archive.prefer_source(archived, direct, current)
 
 
 def get_active_draws() -> list[Draw]:

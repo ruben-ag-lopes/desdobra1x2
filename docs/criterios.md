@@ -100,7 +100,7 @@ python -m app.research.backtest --international
 ## 11. Limitações
 - Não sabemos de lesões, castigos, motivação, mudanças de treinador nem do tempo.
 - Nas divisões baixas há menos jogos por equipa e mais mudanças de plantel, por isso as previsões são menos precisas.
-- As divisões portuguesas abaixo da 1.ª Liga, as taças e as competições europeias ainda não têm modelo (previstas no [plano-ligas.md](plano-ligas.md)).
+- Para as novas competições, a tabela indica a data do último jogo disponível de cada equipa. Consulta a cobertura e os limites em [plano-ligas.md](plano-ligas.md).
 - Os mercados de golos têm ganho modesto sobre a média da liga.
 
 ## Critérios personalizados
@@ -110,8 +110,8 @@ Os cinco pesos predefinidos e os cinco personalizados somam 100% em cada coluna.
 
 **Do que escolhes ao que o servidor calcula.** O peso de um critério é proporcional ao seu multiplicador vezes o seu peso no modelo completo, por isso o multiplicador é `escolhido ÷ peso`, escalado para que o maior seja 1 (nada é amplificado). Cada variável `x` do critério passa a `neutro + m × (x − neutro)`, onde o valor neutro é a média dos jogos de treino (ou 0 para o Elo, o fator casa e o confronto direto).
 
-**Ligas de clubes (modelos de Elo).** Estes modelos ganharam os backtests usando só dois critérios, por isso o ataque, a defesa e o confronto direto não teriam efeito. Para os poderes configurar, ajusta-se um modelo completo (Poisson com os cinco critérios, `trained_model._full`) aos mesmos jogos, mas **a previsão predefinida não muda**: ao personalizar, soma-se à previsão do modelo validado apenas a diferença que a tua alteração provoca no modelo completo, medida contra o modelo completo configurado como o validado (`_base_multipliers`: os critérios que o modelo validado não usa ficam a 0). Assim, deixar tudo como está dá exatamente a previsão predefinida, um critério a 0% fica de fora, e uma pequena alteração dá um pequeno movimento. Nas seleções e nas ligas de Poisson o modelo já usa os cinco, por isso a conta é direta.
+**Totobola e Totobola Extra** usam por predefinição 65% de Elo, 15% de fator casa, 5% de ataque, 5% de defesa e 10% de confronto direto. O navegador guarda as personalizações. «Repor predefinidos» recupera estes cinco valores.
 
-A escolha fica guardada no teu navegador, e "Repor predefinidos" volta sempre ao modelo original.
+Nas ligas de Elo, o motor soma à previsão do modelo validado a diferença entre duas previsões do modelo completo de Poisson, uma com o perfil escolhido e outra com os pesos de referência do Elo. Nas seleções e ligas de Poisson aplica o perfil diretamente. As estimativas de baixa confiança podem coincidir quando faltam dados específicos das equipas e o fator casa é igual.
 
-**Os critérios alterados não foram validados.** Os predefinidos são os que tiveram o menor erro nos testes.
+O perfil predefinido é uma escolha de produto. Num ensaio cronológico com treino anterior a julho de 2025 e atualização do histórico após cada jogo, o log loss nos 301 jogos elegíveis da Primeira Liga de 2025/26 foi 0,935 para o modelo original e 0,942 para o novo perfil. Valores menores indicam menor erro.

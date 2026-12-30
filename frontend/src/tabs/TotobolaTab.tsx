@@ -24,6 +24,7 @@ import type {
 import { isCriteriaCustom, loadCriteria, saveCriteria } from "../criteriaProfile";
 import { OUTCOMES, pickLabel, togglePick } from "../picks";
 import { formatDate, mensagemErro } from "../format";
+import { ResultadoPendente } from "../components/ResultadoPendente";
 
 function formatNumber(n: number): string {
   return n.toLocaleString("pt-PT");
@@ -32,6 +33,7 @@ function formatNumber(n: number): string {
 function UltimoConcursoCard({ concurso, anterior = false }: { concurso: UltimoConcursoTotobola; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
+      {!anterior && <ResultadoPendente data={concurso.data_prevista} />}
       <h3>
         {anterior ? "Concurso anterior" : "Último concurso"}: {concurso.concurso} — {formatDate(concurso.data_concurso)}
       </h3>
@@ -474,6 +476,14 @@ export function TotobolaTab({ game, title }: Props) {
                     >
                       <td>
                         {i + 1}. {p.home_team} vs {p.away_team}
+                        {p.historico_ate && (
+                          <div className="hint">
+                            Histórico até {formatDate(p.historico_ate[0])} (casa) e {formatDate(p.historico_ate[1])} (fora)
+                          </div>
+                        )}
+                        {p.low_confidence && (
+                          <div className="hint">Estimativa de baixa confiança · Dados insuficientes sobre as equipas</div>
+                        )}
                       </td>
                       <td>{formatProb(p, "1", p.prob_home)}</td>
                       <td>{formatProb(p, "X", p.prob_draw)}</td>

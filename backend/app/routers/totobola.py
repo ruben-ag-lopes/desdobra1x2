@@ -31,8 +31,7 @@ def get_draws(response: Response):
         draws = santacasa_calendar.get_totobola_draws()
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Failed to fetch Totobola calendar: {e}") from e
-    if draws and not any(d.arquivado for d in draws):
-        response.headers["Cache-Control"] = "public, max-age=0, s-maxage=60"
+    response.headers["Cache-Control"] = "no-store"
     return draws
 
 
@@ -55,8 +54,7 @@ def get_ultimo_concurso(game: str, response: Response):
         result = santacasa_results.get_ultimo_concurso_totobola(game)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Failed to fetch {game}'s last results: {e}") from e
-    if not result.arquivado:
-        cdn_cache(response, 120)
+    response.headers["Cache-Control"] = "no-store"
     return result
 
 

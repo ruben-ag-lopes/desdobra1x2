@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException, Response
 
-from app.cache import cdn_cache
 from app.models import (
     ConferirBilheteRequest,
     ConferirBilheteResponse,
@@ -39,7 +38,7 @@ def _fetch(fetch, game: str, what: str = "last draw"):
 
 
 def _selecionar_sorteio(atual, concurso: str | None):
-    if concurso is None and atual.arquivado:
+    if concurso is None and (atual.arquivado or atual.data_prevista):
         raise HTTPException(status_code=409, detail="Seleciona o concurso a conferir nos resultados guardados.")
     if concurso is None or atual.concurso == concurso:
         return atual
@@ -60,8 +59,7 @@ def _parse(parse, *args):
 def get_draw(game: str, response: Response):
     _check_game(game, VALID_GAMES)
     draw = _fetch(santacasa_calendar.get_lottery_draw, game, "draw")
-    if draw and not draw.arquivado:
-        response.headers["Cache-Control"] = "public, max-age=0, s-maxage=60"
+    response.headers["Cache-Control"] = "no-store"
     return draw
 
 
@@ -69,8 +67,7 @@ def get_draw(game: str, response: Response):
 def get_ultimo_sorteio(game: str, response: Response):
     _check_game(game, VALID_GAMES)
     result = _fetch(santacasa_results.get_ultimo_sorteio, game)
-    if not result.arquivado:
-        cdn_cache(response, 120)
+    response.headers["Cache-Control"] = "no-store"
     return result
 
 
@@ -123,8 +120,7 @@ def conferir(game: str, req: ConferirRequest):
 def get_ultimo_bilhete(game: str, response: Response):
     _check_game(game, bilhete.BILHETE_GAMES)
     result = _fetch(santacasa_results.get_ultimo_bilhete, game)
-    if not result.arquivado:
-        cdn_cache(response, 120)
+    response.headers["Cache-Control"] = "no-store"
     return result
 
 
@@ -146,8 +142,7 @@ def sugerir_bilhete(game: str):
 def get_ultimo_codigo(game: str, response: Response):
     _check_game(game, codigo.CODIGO_GAMES)
     result = _fetch(santacasa_results.get_ultimo_codigo, game)
-    if not result.arquivado:
-        cdn_cache(response, 120)
+    response.headers["Cache-Control"] = "no-store"
     return result
 
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { conferirCodigo, getUltimoCodigo, type CodeGame } from "../api/client";
 import type { ConferirCodigoResponse, UltimoCodigo } from "../api/types";
 import { formatDate, mensagemErro } from "../format";
+import { ResultadoPendente } from "../components/ResultadoPendente";
 
 interface Props {
   game: CodeGame;
@@ -13,6 +14,7 @@ interface Props {
 function UltimoCodigoCard({ sorteio, anterior = false }: { sorteio: UltimoCodigo; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
+      {!anterior && <ResultadoPendente data={sorteio.data_prevista} />}
       <h3>
         {anterior ? "Sorteio anterior" : "Último sorteio"}: {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
       </h3>

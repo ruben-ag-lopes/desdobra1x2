@@ -8,6 +8,7 @@ import { Caixas } from "../components/Caixas";
 import { GameHeading } from "../components/GameHeading";
 import { DrawInfo } from "../components/DrawInfo";
 import { formatDate, mensagemErro } from "../format";
+import { ResultadoPendente } from "../components/ResultadoPendente";
 
 interface Props {
   game: "totoloto" | "euromilhoes" | "eurodreams";
@@ -25,6 +26,7 @@ function formatNumber(n: number): string {
 function UltimoSorteioCard({ sorteio, anterior = false }: { sorteio: UltimoSorteio; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
+      {!anterior && <ResultadoPendente data={sorteio.data_prevista} />}
       <h3>
         {anterior ? "Sorteio anterior" : "Último sorteio"}: concurso {sorteio.concurso} —{" "}
         {formatDate(sorteio.data_sorteio)}

@@ -20,6 +20,7 @@ export function distribute(weights: number[], total: number): number[] {
 
 /** All five criteria, always listed in this order. */
 export const ALL_IDS: CriterionId[] = ["elo", "casa", "ataque", "defesa", "h2h"];
+export const TOTOBOLA_DEFAULTS = { elo: 65, casa: 15, ataque: 5, defesa: 5, h2h: 10 } satisfies Shares;
 
 /**
  * The predefined shares of the five criteria in this boletim: each model's weights, counted once per

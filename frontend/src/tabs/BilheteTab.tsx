@@ -6,6 +6,7 @@ import { conferirBilhete, getFrequencia, getUltimoBilhete, sugerirBilhete, type 
 import type { ConferirBilheteResponse, UltimoBilhete } from "../api/types";
 import { CopyButton } from "../components/CopyButton";
 import { formatDate, mensagemErro } from "../format";
+import { ResultadoPendente } from "../components/ResultadoPendente";
 
 interface Props {
   game: TicketGame;
@@ -15,6 +16,7 @@ interface Props {
 function UltimoBilheteCard({ sorteio, anterior = false }: { sorteio: UltimoBilhete; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
+      {!anterior && <ResultadoPendente data={sorteio.data_prevista} />}
       <h3>
         {anterior ? "Sorteio anterior" : "Último sorteio"}: {sorteio.nome_sorteio}
       </h3>

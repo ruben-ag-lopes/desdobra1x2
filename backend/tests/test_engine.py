@@ -1,19 +1,35 @@
 """Run with: python -m unittest tests.test_engine"""
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from pydantic import ValidationError
 
 from app.models import DesdobramentoRequest, MatchInput, ResultProbabilities
 from app.scrapers import elo_ratings, team_stats
+from app.services import trained_model
 from app.services.totobola_engine import (
+    TOTOBOLA_DEFAULTS,
     _allocate_counts,
     _apply_double,
     _double_counts,
     _elo_probabilities,
     gerar_desdobramento,
 )
+
+
+class TotobolaPresetTest(unittest.TestCase):
+    def test_preset_uses_game_counts(self):
+        self.assertEqual(TOTOBOLA_DEFAULTS, {"elo": 65, "casa": 15, "ataque": 5, "defesa": 5, "h2h": 10})
+        first = SimpleNamespace(spec=trained_model.BY_CODE["P1"])
+        second = SimpleNamespace(spec=trained_model.BY_CODE["E0"])
+        first.weights = dict(elo=0.6, casa=0.1, ataque=0.1, defesa=0.1, h2h=0.1)
+        second.weights = dict(elo=0.2, casa=0.5, ataque=0.1, defesa=0.1, h2h=0.1)
+        groups = [(first, [1, 2, 3]), (second, [4])]
+        with patch.object(trained_model, "_full", side_effect=lambda domain: domain):
+            weights = trained_model._ballot_multipliers(groups, TOTOBOLA_DEFAULTS)
+        self.assertEqual(weights, dict(elo=1, casa=0.58, ataque=0.38, defesa=0.38, h2h=0.77))
 
 
 def _probs(home: float, draw: float, away: float) -> ResultProbabilities:
@@ -148,13 +164,53 @@ class LegacyWeightsRequestTest(unittest.TestCase):
 
 
 class CompetitionRoutingTest(unittest.TestCase):
+    def test_historical_aliases_point_to_known_clubs(self):
+        for spec in trained_model.HISTORICAL:
+            index = trained_model._team_index(spec)
+            for name in spec.aliases.values():
+                self.assertIn(name, index.games_played, spec.title)
+
+    def test_portuguese_and_european_history(self):
+        games = [
+            ("FC Porto B", "Torreense", "Segunda Liga"),
+            ("Atlético CP", "Belenenses", "Liga 3 Placard"),
+            ("Leça FC", "Trofense", "Liga 3 Placard"),
+            ("Vianense", "Varzim", "Liga 3 Placard"),
+            ("UD Santarém", "Louletano DC", "Liga 3 Placard"),
+            ("CD Mafra", "Oliveirense", "Liga 3 Placard"),
+            ("Sporting CP", "Liverpool", "Liga dos Campeões"),
+            ("SC Braga", "Roma", "Liga Europa"),
+            ("Real Betis", "Fiorentina", "Conference League"),
+        ]
+        matches = [
+            MatchInput(id=str(i), home_team=home, away_team=away, home_country="", away_country="", competition=league)
+            for i, (home, away, league) in enumerate(games)
+        ]
+        with patch.object(trained_model, "_matches", side_effect=AssertionError("Consulta de dados externos")) as load:
+            results, bets = gerar_desdobramento(matches, 2)
+        load.assert_not_called()
+        self.assertEqual(len(bets), 2)
+        self.assertEqual(len({p.prob_home for p in results[:6]}), 6)
+        for i, p in enumerate(results):
+            self.assertEqual(trained_model.SPECS[p.modelo].code, "PT" if i < 6 else "UEFA")
+            self.assertEqual(len(p.historico_ate), 2)
+            self.assertAlmostEqual(p.prob_home + p.prob_draw + p.prob_away, 1, places=3)
+        index = trained_model._team_index(trained_model.spec_for_competition("Segunda Liga"))
+        self.assertNotEqual(index.resolve("FC Porto B", {}), index.resolve("FC Porto", {}, fuzzy=False))
+
     def test_most_specific_competition_name_wins(self):
         from app.services.trained_model import NATIONS, spec_for_competition
 
         self.assertIs(spec_for_competition("Liga das Nações"), NATIONS)
         self.assertEqual(spec_for_competition("Liga Portugal Betclic").code, "P1")
-        self.assertIsNone(spec_for_competition("Liga Portugal 2"))  # not modelled: must not fall into P1
-        self.assertIsNone(spec_for_competition("Taça de Portugal"))
+        self.assertEqual(spec_for_competition("Liga Portugal 2").code, "PT")
+        self.assertEqual(spec_for_competition("Taça de Portugal").code, "CUPS")
+        self.assertEqual(spec_for_competition("Liga 3 Placard").code, "PT")
+        self.assertEqual(spec_for_competition("Campeonato de Portugal").code, "PT")
+        self.assertEqual(spec_for_competition("LaLiga Hypermotion").code, "SP2")
+        self.assertEqual(spec_for_competition("Liga dos Campeões feminina").code, "UWCL")
+        self.assertEqual(spec_for_competition("Liga Europa").code, "UEFA")
+        self.assertEqual(spec_for_competition("UEFA Conference League").code, "UEFA")
         self.assertIsNone(spec_for_competition(""))
 
     def test_a_club_is_active_only_if_it_played_there_last_season(self):

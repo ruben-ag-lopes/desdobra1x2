@@ -25,7 +25,10 @@ def _elo_domain() -> tm._Domain:
         version="synthetic-elo-logit-v1", title="Sintético", source="teste", kind="elo",
         load=lambda: matches, make_model=OrderedLogitElo,
     )
-    return tm._Domain(spec, matches, model, state, criteria_weights(model, train), neutral_values(train), train, {})
+    return tm._Domain(
+        spec, len(matches), matches[0].date, matches[-1].date, model, state,
+        criteria_weights(model, train), neutral_values(train), train, {},
+    )
 
 
 class EloDomainCustomCriteriaTest(unittest.TestCase):

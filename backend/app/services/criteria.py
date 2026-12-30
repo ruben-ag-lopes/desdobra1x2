@@ -15,7 +15,7 @@ _KIND_TEXT = {
         ),
         "notas": [
             "Inclui um ajuste para resultados de poucos golos (Dixon–Coles), que melhora a previsão de empates.",
-            "Escolhido por ter o menor erro (log loss) na validação cronológica entre os modelos testados.",
+            "O desempenho foi avaliado por log loss em jogos posteriores ao treino.",
         ],
     },
     "elo": {
@@ -24,8 +24,7 @@ _KIND_TEXT = {
             "probabilidades de 1, X e 2, com parâmetros ajustados aos resultados históricos."
         ),
         "notas": [
-            "Nos testes, juntar forma recente, confronto direto ou um modelo de golos não melhorou as "
-            "previsões de forma relevante, por isso ficou o modelo mais simples.",
+            "O motor privilegia o modelo Elo quando o erro fica a menos de 0,002 do modelo de golos.",
         ],
     },
 }

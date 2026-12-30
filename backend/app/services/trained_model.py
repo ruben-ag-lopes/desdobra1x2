@@ -8,11 +8,13 @@ needs them, and refitted at most every 12h on data that includes the latest resu
 """
 
 import difflib
+import json
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import lru_cache
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
@@ -42,6 +44,7 @@ _NATIONS_DATASET_ALIASES = {"Czechia": "Czech Republic", "Ireland": "Republic of
 # Names that already match the dataset (after plain_name) or are within the fuzzy cutoff need no entry.
 _CLUB_ALIASES: dict[str, dict[str, str]] = {
     "P1": {
+        "ac. viseu": "Academico Viseu", "academico de viseu": "Academico Viseu",
         "sporting": "Sp Lisbon", "sporting cp": "Sp Lisbon", "sporting clube de portugal": "Sp Lisbon",
         "fc porto": "Porto", "sl benfica": "Benfica", "sc braga": "Sp Braga", "braga": "Sp Braga",
         "vitoria sc": "Guimaraes", "v. guimaraes": "Guimaraes", "vitoria guimaraes": "Guimaraes",
@@ -72,6 +75,7 @@ _CLUB_ALIASES: dict[str, dict[str, str]] = {
         "real oviedo": "Oviedo", "deportivo alaves": "Alaves",
     },
     "I1": {
+        "ac monza": "Monza",
         "inter milao": "Inter", "inter de milao": "Inter", "internazionale": "Inter", "inter milan": "Inter",
         "ac milan": "Milan", "milao": "Milan", "napoles": "Napoli", "as roma": "Roma", "bolonha": "Bologna",
         "genova": "Genoa", "hellas verona": "Verona", "veneza": "Venezia",
@@ -118,6 +122,13 @@ _CLUB_ALIASES: dict[str, dict[str, str]] = {
     "SC0": {"heart of midlothian": "Hearts", "glasgow rangers": "Rangers", "celtic glasgow": "Celtic"},
 }
 
+_CLUB_ALIASES["SP2"] = {
+    **_CLUB_ALIASES["SP1"], "sporting gijon": "Sp Gijon", "sporting de gijon": "Sp Gijon",
+    "real sociedad b": "Sociedad B", "real valladolid": "Valladolid", "cd tenerife": "Tenerife",
+    "ud las palmas": "Las Palmas", "cd leganes": "Leganes", "racing de santander": "Santander",
+    "fc andorra": "Andorra", "rc deportivo": "La Coruna", "real zaragoza": "Zaragoza",
+}
+
 
 @dataclass(frozen=True)
 class DomainSpec:
@@ -125,11 +136,11 @@ class DomainSpec:
     title: str  # shown in the criteria pop-up
     source: str  # data source description
     kind: str  # "elo" | "poisson": which explanation the pop-up shows
-    load: Callable[[], list[data.Match]]
-    make_model: Callable[[], object]
+    load: Callable[[], list[data.Match]] | None
+    make_model: Callable[[], object] | None
     build_kwargs: dict = field(default_factory=dict)
     aliases: dict[str, str] = field(default_factory=dict)
-    code: str = ""  # football-data.co.uk league code; "" for national teams
+    code: str = ""  # Identificador da competição ou do histórico partilhado.
     # Plain (lowercase, no accents) fragments of competition names, e.g. from the Santa Casa contest page.
     competitions: tuple[str, ...] = ()
     # Goal markets whose model beat the league's historical frequency in the backtest (docs/plano-competicoes.md).
@@ -191,7 +202,7 @@ LEAGUES = [
     # Second divisions (and below) after every top league.
     _league("E1", "Championship", "elo", ("inglaterra 2",), (), "E0"),
     _league("D2", "2. Bundesliga", "elo", ("bundesliga 2", "2 bundesliga", "alemanha 2"), (), "D1"),
-    _league("SP2", "LaLiga 2", "poisson", ("la liga 2", "laliga hypermotion", "segunda division"), ("over25",), "SP1"),
+    _league("SP2", "LaLiga 2", "poisson", ("la liga 2", "laliga hypermotion", "segunda division", "la liga hypermotion", "espanha 2"), ("over25",)),
     _league("I2", "Serie B", "elo", ("italia 2",), ("over25",), "I1"),
     _league("F2", "Ligue 2", "elo", ("franca 2",), (), "F1"),
     _league("E2", "League One", "elo", (), ("btts",), "E0"),
@@ -202,12 +213,73 @@ LEAGUES = [
     _league("SC3", "League Two escocesa", "poisson", ("scottish league two",), ("over25", "btts"), "SC0"),
 ]
 
-SPECS = {spec.version: spec for spec in [NATIONS, *LEAGUES]}
+_HISTORY = json.loads((Path(data.__file__).with_name("europe_models.json")).read_text(encoding="utf-8"))
+_COMPETITIONS = {
+    "PT": ("liga portugal 2", "liga portugal meu super", "ii liga", "liga 2", "segunda liga",
+           "liga 3", "campeonato de portugal", "campeonato portugal"),
+    "UEFA": ("liga dos campeoes", "champions league", "liga europa", "europa league", "conference league",
+             "liga conferencia", "liga de conferencia", "liga conferencias", "supertaca europeia", "uefa super cup"),
+    "CUPS": ("taca de portugal", "taca da liga"),
+    "UWCL": ("liga dos campeoes feminina", "liga dos campeoes femininos", "womens champions league",
+             "women's champions league", "champions league women"),
+    "UYL": ("youth league", "liga jovem da uefa"),
+    "AUT": ("austria",), "SWZ": ("suica",), "POL": ("polonia",), "SWE": ("suecia",),
+    "NOR": ("noruega",), "FIN": ("finlandia",), "IRL": ("irlanda",), "ROU": ("romenia",),
+    "denmark1": ("dinamarca", "superliga da dinamarca"), "czech1": ("chequia", "republica checa"),
+    "holland2": ("holanda 2",), "germany3": ("3. liga", "alemanha 3"),
+}
+_PT_ALIASES = {
+    "ac. viseu": "Academico Viseu", "academico de viseu": "Academico Viseu",
+    "porto b": "FC Porto B", "sl benfica b": "Benfica B", "sporting b": "Sporting CP B",
+    "belenenses": "CF Os Belenenses", "os belenenses": "CF Os Belenenses",
+    "leca fc": "Leça", "ud santarem": "União Santarém", "uniao de santarem": "União Santarém",
+    "louletano dc": "Louletano", "cd mafra": "Mafra", "ud oliveirense": "Oliveirense",
+    "scu torreense": "Torreense", "sc farense": "Farense", "cd trofense": "Trofense",
+    "sc vianense": "Vianense", "varzim sc": "Varzim", "ud leiria": "União de Leiria",
+    "fc felgueiras": "Felgueiras 1932", "felgueiras": "Felgueiras 1932",
+    "v. guimaraes b": "Guimaraes B", "braga b": "SC Braga B", "maritimo b": "Marítimo II",
+}
+_HISTORY_ALIASES = {
+    "PT": _PT_ALIASES,
+    "CUPS": {name: club for name, club in _PT_ALIASES.items() if club in _HISTORY["CUPS"]["teams"]},
+    "UEFA": {
+        "porto": "FC Porto", "sl benfica": "Benfica", "sporting": "Sporting CP", "braga": "SC Braga",
+        "psg": "Paris Saint Germain", "paris saint-germain": "Paris Saint Germain",
+        "bayern munique": "Bayern Munich", "bayern": "Bayern Munich", "bayern munchen": "Bayern Munich",
+        "man. city": "Manchester City", "man city": "Manchester City", "man. united": "Manchester United",
+        "inter milao": "Inter", "milan": "AC Milan", "atletico de madrid": "Atletico Madrid",
+        "fc barcelona": "Barcelona", "real madrid cf": "Real Madrid",
+        "roma": "AS Roma", "v. guimaraes": "Vitória SC", "vitoria guimaraes": "Vitória SC",
+        "salzburg": "Red Bull Salzburg", "psv": "PSV Eindhoven", "club bruges": "Club Brugge KV",
+        "dortmund": "Borussia Dortmund", "b. dortmund": "Borussia Dortmund", "leverkusen": "Bayer Leverkusen",
+        "at. madrid": "Atletico Madrid", "man utd": "Manchester United", "manchester utd": "Manchester United",
+        "tottenham hotspur": "Tottenham", "newcastle united": "Newcastle", "marselha": "Marseille",
+        "olympiacos": "Olympiakos Piraeus", "copenhaga": "FC Copenhagen", "napoles": "Napoli",
+        "bodo glimt": "Bodo/Glimt", "estrela vermelha": "FK Crvena Zvezda",
+    },
+    "UWCL": {"benfica": "SL Benfica W", "sporting cp": "Sporting CP W", "barcelona": "Barcelona W",
+             "real madrid": "Real Madrid W", "arsenal": "Arsenal W", "manchester city": "Manchester City W"},
+    "UYL": {"benfica": "Benfica U19", "porto": "Porto U19", "fc porto": "Porto U19",
+            "sporting cp": "Sporting CP U19", "barcelona": "Barcelona U19", "real madrid": "Real Madrid U19"},
+}
+
+
+def _historical_spec(code, record):
+    kind = "elo" if "elo" in record else "poisson"
+    return DomainSpec(
+        version=f"{code.lower()}-historico-{kind}-{record['end']}", title=record["title"],
+        source=record["source"], kind=kind, load=None, make_model=None, code=code,
+        aliases=_HISTORY_ALIASES.get(code, {}),
+        competitions=(plain_name(record["title"]), *_COMPETITIONS.get(code, ())),
+    )
+
+
+HISTORICAL = [_historical_spec(code, record) for code, record in _HISTORY.items()]
+SPECS = {spec.version: spec for spec in [NATIONS, *LEAGUES, *HISTORICAL]}
 BY_CODE = {spec.code: spec for spec in LEAGUES}
 
-# Competitions we recognise but do not model: they must not match a shorter covered name
-# ("liga portugal 2" contains "liga portugal").
-_UNCOVERED = ("liga portugal 2", "ii liga", "liga 2", "liga 3", "campeonato de portugal", "taca", "supertaca")
+# Avoid matching a shorter name belonging to a different competition.
+_UNCOVERED = ("taca", "supertaca", "liga dos campeoes asiatica", "liga dos campeoes africana")
 _COMPETITION_KEYS = sorted(
     [(key, spec) for spec in SPECS.values() for key in spec.competitions] + [(key, None) for key in _UNCOVERED],
     key=lambda kv: -len(kv[0]),
@@ -237,12 +309,14 @@ class _TeamIndex:
     def active(self, team: str) -> bool:
         return self.latest - self.last_played[team] <= ACTIVE_WINDOW
 
-    def resolve(self, name: str, aliases: dict[str, str]) -> str | None:
+    def resolve(self, name: str, aliases: dict[str, str], *, fuzzy: bool = True) -> str | None:
         plain = plain_name(name)
         if plain in aliases:
             return aliases[plain]
         if plain in self.teams:
             return self.teams[plain]
+        if not fuzzy:
+            return None
         close = difflib.get_close_matches(plain, self.teams.keys(), n=1, cutoff=0.85)
         return self.teams[close[0]] if close else None
 
@@ -250,12 +324,14 @@ class _TeamIndex:
 @dataclass
 class _Domain:
     spec: DomainSpec
-    matches: list[data.Match]
+    count: int
+    start: datetime
+    end: datetime
     model: object
     state: FeatureState  # after the last known result: features of new fixtures come from here
     weights: dict[str, float]  # criterion id -> share of influence
     neutral: dict[str, float]  # "no information" value per feature, for user-scaled criteria
-    rows: Rows  # training rows: the goal model of Elo domains is fitted on them when first needed
+    rows: Rows | None
     goal_freq: dict[str, float]  # how often each goal market happened in recent games of the league
     trained_at: datetime = field(default_factory=datetime.now)
 
@@ -266,6 +342,15 @@ def _matches(spec: DomainSpec) -> list[data.Match]:
 
 def _team_index(spec: DomainSpec) -> _TeamIndex:
     def build() -> _TeamIndex:
+        if spec.load is None:
+            record = _HISTORY[spec.code]
+            teams = record["teams"]
+            return _TeamIndex(
+                {plain_name(t): t for t in teams},
+                Counter({t: values[1] for t, values in teams.items()}),
+                {t: datetime.fromisoformat(values[0]) for t, values in teams.items()},
+                datetime.fromisoformat(record["end"]),
+            )
         matches = _matches(spec)  # chronological, so later dates overwrite earlier ones
         return _TeamIndex(
             {plain_name(t): t for m in matches for t in (m.home, m.away)},
@@ -279,6 +364,24 @@ def _team_index(spec: DomainSpec) -> _TeamIndex:
 
 def _domain(spec: DomainSpec) -> _Domain:
     def train() -> _Domain:
+        if spec.load is None:
+            record = _HISTORY[spec.code]
+            state = FeatureState()
+            for name, (_, count, rating, history) in record["teams"].items():
+                state.played[name] = count
+                state.elo[name] = rating
+                state.history[name].extend(history)
+            for home, away, meetings in record["meetings"]:
+                state.meetings[home, away].extend(meetings)
+            if "elo" in record:
+                model = OrderedLogitElo()
+                model.params = np.array(record["elo"])
+            else:
+                model = _historical_poisson(record)
+            return _Domain(
+                spec, record["count"], datetime.fromisoformat(record["start"]), datetime.fromisoformat(record["end"]),
+                model, state, record["weights"], record["neutral"], None, {},
+            )
         matches = _matches(spec)
         rows, state = build_rows_and_state(matches, **spec.build_kwargs)
         eligible = rows.eligible.nonzero()[0]
@@ -291,7 +394,8 @@ def _domain(spec: DomainSpec) -> _Domain:
             "btts": float(((recent.home_goals > 0) & (recent.away_goals > 0)).mean()),
         }
         return _Domain(
-            spec, matches, model, state, criteria_weights(model, recent), neutral_values(recent),
+            spec, len(matches), matches[0].date, matches[-1].date, model, state,
+            criteria_weights(model, recent), neutral_values(recent),
             rows.subset(eligible), goal_freq,
         )
 
@@ -317,9 +421,9 @@ def model_info(version: str) -> dict | None:
         "kind": spec.kind,
         "weights": domain.weights,
         "weights_full": _full(domain).weights,
-        "n_matches": len(domain.matches),
-        "data_from": domain.matches[0].date.date(),
-        "data_to": domain.matches[-1].date.date(),
+        "n_matches": domain.count,
+        "data_from": domain.start.date(),
+        "data_to": domain.end.date(),
         "trained_at": domain.trained_at,
     }
 
@@ -363,6 +467,14 @@ class _Full:
     weights: dict[str, float]  # criterion id -> share of influence, for all five criteria it uses
 
 
+def _historical_poisson(record):
+    model = PoissonModel(use_h2h=True, dixon_coles=True)
+    home, away, model.rho = record["poisson"]
+    model.beta_home = np.array(home)
+    model.beta_away = np.array(away)
+    return model
+
+
 def _full(domain: _Domain) -> _Full:
     """The model that uses all five criteria (Poisson + head-to-head + Dixon–Coles).
 
@@ -375,6 +487,9 @@ def _full(domain: _Domain) -> _Full:
         return _Full(domain.model, domain.weights)
 
     def fit() -> _Full:
+        if domain.rows is None:
+            record = _HISTORY[domain.spec.code]
+            return _Full(_historical_poisson(record), record["full_weights"])
         model = PoissonModel(use_h2h=True, dixon_coles=True)
         model.fit(domain.rows)
         n = len(domain.rows.home_goals)
@@ -478,8 +593,8 @@ def _names(spec: DomainSpec, pair: tuple[str, str]) -> tuple[str | None, str | N
     return pair
 
 
-def _predict_in(spec, pending, pairs, results, multipliers, require_active: bool) -> set[int]:
-    """Predict, with `spec`'s model, the pending pairs whose two teams it knows; returns the indices done."""
+def _resolve_in(spec, pending, pairs, groups, require_active: bool) -> set[int]:
+    """Group fixtures by fitted model before computing the ballot's reference weights."""
     candidates = {i: _names(spec, pairs[i]) for i in pending}
     candidates = {i: names for i, names in candidates.items() if all(names)}
     if not candidates:
@@ -489,7 +604,8 @@ def _predict_in(spec, pending, pairs, results, multipliers, require_active: bool
         return set()
     known = {}
     for i, (home_name, away_name) in candidates.items():
-        home, away = index.resolve(home_name, spec.aliases), index.resolve(away_name, spec.aliases)
+        home = index.resolve(home_name, spec.aliases, fuzzy=spec.load is not None)
+        away = index.resolve(away_name, spec.aliases, fuzzy=spec.load is not None)
         if not (home and away) or home == away:
             continue
         if min(index.games_played[home], index.games_played[away]) < MIN_PRIOR_GAMES:
@@ -502,35 +618,67 @@ def _predict_in(spec, pending, pairs, results, multipliers, require_active: bool
     domain = _safe(_domain, spec)
     if domain is None:
         return set()
-    for i, probs in zip(known, _predict_fixtures(domain, list(known.values()), multipliers)):
-        results[i] = (probs, spec.version)
+    groups.append((domain, known))
     return set(known)
+
+
+def historical_dates(version: str, home: str, away: str) -> list[str] | None:
+    spec = SPECS[version]
+    if spec.load is not None:
+        return None
+    index = _team_index(spec)
+    teams = [index.resolve(name, spec.aliases, fuzzy=False) for name in (home, away)]
+    return [index.last_played[team].date().isoformat() for team in teams]
+
+
+def _ballot_multipliers(groups, shares: dict[str, int]) -> dict[str, float]:
+    """Use the same reference weights and rounding as fullWeights/sharesToMultipliers."""
+    totals = dict.fromkeys(CRITERIA, 0.0)
+    count = 0
+    for domain, games in groups:
+        weights = _full(domain).weights
+        count += len(games)
+        for key in totals:
+            totals[key] += len(games) * round(max(weights.get(key, 0.0), 0.005), 3)
+    ratios = {key: shares[key] / (total / count) for key, total in totals.items()}
+    top = max(ratios.values())
+    return {key: int(value / top * 100 + 0.5) / 100 for key, value in ratios.items()}
 
 
 def predict_many(
     pairs: list[tuple[str, str]],
     multipliers: dict[str, float] | None = None,
     competitions: list[str] | None = None,
+    *,
+    default_shares: dict[str, int] | None = None,
 ) -> list[tuple[Probs, str] | None]:
     """For each (home, away): ((p_home, p_draw, p_away), model_version), or None if no domain knows both teams.
 
     `competitions` (optional, one name per pair) sends a match to that competition's model first.
-    `multipliers` ({criterion id: 0..2}) scale the criteria of the trained models; None keeps the defaults.
+    Explicit multipliers take precedence over the optional ballot preset.
     """
     results: list[tuple[Probs, str] | None] = [None] * len(pairs)
 
+    groups = []
     hinted: dict[str, list[int]] = defaultdict(list)
     for i, name in enumerate(competitions or []):
         spec = spec_for_competition(name)
         if spec:
             hinted[spec.version].append(i)
+    resolved = set()
     for version, indices in hinted.items():
-        _predict_in(SPECS[version], indices, pairs, results, multipliers, require_active=False)
+        resolved.update(_resolve_in(SPECS[version], indices, pairs, groups, require_active=False))
 
-    pending = [i for i in range(len(pairs)) if results[i] is None]
-    for spec in [NATIONS, *LEAGUES]:
+    pending = [i for i in range(len(pairs)) if i not in resolved]
+    for spec in [NATIONS, *LEAGUES, *HISTORICAL]:
         if not pending:
             break
-        done = _predict_in(spec, pending, pairs, results, multipliers, require_active=spec is not NATIONS)
+        done = _resolve_in(spec, pending, pairs, groups, require_active=spec is not NATIONS)
         pending = [i for i in pending if i not in done]
+    if groups and default_shares and not multipliers:
+        multipliers = _ballot_multipliers(groups, default_shares)
+    for domain, games in groups:
+        predictions = _predict_fixtures(domain, list(games.values()), multipliers)
+        for i, probs in zip(games, predictions):
+            results[i] = (probs, domain.spec.version)
     return results

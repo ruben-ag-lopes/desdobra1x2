@@ -3,9 +3,10 @@ import argparse
 import logging
 import os
 import time
+from datetime import datetime
 
 from app.scrapers import santacasa_calendar as calendar, santacasa_results as results
-from app.storage.draws import connection, latest_results, number, save, strict_writes
+from app.storage.draws import connection, latest_results, missing_result, now, number, result_window, save, strict_writes
 
 
 def totobola():
@@ -77,7 +78,12 @@ def recover_history():
 
 def verify_result(item):
     """Confirmar a leitura pelo mesmo caminho usado pela API após a gravação."""
-    saved = latest_results(item.game, type(item))
+    with connection() as run:
+        saved = latest_results(item.game, type(item), run=run)
+        window = result_window(item.game, datetime.fromisoformat(now()), run=run)
+    missing = missing_result(window, saved or item)
+    if missing:
+        raise RuntimeError(f"Resultado de {item.game} por confirmar para {missing:%d/%m/%Y}")
     for expected in (item, item.anterior):
         if expected is None:
             break

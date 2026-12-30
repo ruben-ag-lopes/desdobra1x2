@@ -46,6 +46,7 @@ export interface ResultProbabilities {
   probs_modelo: number[] | null;
   modelo: string;
   low_confidence: boolean;
+  historico_ate?: [string, string] | null;
 }
 
 export interface DesdobramentoResponse {
@@ -159,6 +160,7 @@ export interface UltimoSorteio {
   ordem_saida: number[];
   premios: PrizeTier[];
   arquivado?: boolean;
+  data_prevista?: string | null;
   anterior: UltimoSorteio | null; // the draw before this one
 }
 
@@ -186,6 +188,7 @@ export interface UltimoConcursoTotobola {
   resultados: TotobolaResultado[];
   premios: PrizeTier[];
   arquivado?: boolean;
+  data_prevista?: string | null;
   anterior: UltimoConcursoTotobola | null; // the draw before this one
 }
 
@@ -220,6 +223,7 @@ export interface UltimoBilhete {
   sequencias_digitos: number;
   sequencias: string[];
   arquivado?: boolean;
+  data_prevista?: string | null;
   anterior: UltimoBilhete | null; // the draw before this one
 }
 
@@ -238,6 +242,7 @@ export interface UltimoCodigo {
   codigos: string[];
   premios: PrizeTier[];
   arquivado?: boolean;
+  data_prevista?: string | null;
   anterior: UltimoCodigo | null; // the draw before this one
 }
 

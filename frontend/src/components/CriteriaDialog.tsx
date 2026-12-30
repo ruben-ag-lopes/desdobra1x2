@@ -12,6 +12,7 @@ import {
   setShare,
   sharesFromMultipliers,
   sharesToMultipliers,
+  TOTOBOLA_DEFAULTS,
   TRAINED_IDS,
 } from "../shares";
 
@@ -43,9 +44,6 @@ const INFO: Record<CriterionId, string> = {
   h2h: "Usamos a média da diferença de golos nos últimos cinco encontros disponíveis, sempre na perspetiva de quem joga agora em casa. Uma vitória por 2–0 e uma derrota por 0–1 dão (2 − 1) / 2 = 0,5. Sem encontros anteriores, usamos zero.",
 };
 
-const WEIGHT_NOTE =
-  "O peso de cada critério é a parte da variação das probabilidades que se deve a ele, medida nos jogos mais recentes.";
-
 /** What the dialog shows when opened: the user's saved shares, else the predefined ones. */
 function initialDraft(criteria: Criteria, defaults: Shares, full: Record<CriterionId, number>): Shares {
   const saved = criteria.partilhas;
@@ -66,13 +64,14 @@ export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, d
   const [models, setModels] = useState<ModelCriteria[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Shares>({});
+  const [emptyField, setEmptyField] = useState<CriterionId | null>(null);
+  const beforeTyping = useRef<Shares>({});
   const [showInfo, setShowInfo] = useState(false);
 
   const current = criteria ?? emptyCriteria();
   const trained = (models ?? []).filter((m) => m.criterios.some((c) => c.id && TRAINED_IDS.has(c.id)));
-  const defaults = defaultShares(trained, usage);
-  const editable = ALL_IDS.some((id) => defaults[id]);
-  const covered = trained.reduce((sum, m) => sum + (usage.get(m.modelo)?.length ?? m.jogos_boletim ?? 0), 0);
+  const defaults = matches ? TOTOBOLA_DEFAULTS : defaultShares(trained, usage);
+  const editable = trained.length > 0 && ALL_IDS.some((id) => defaults[id]);
   const full = fullWeights(trained, usage);
   const rows = ALL_IDS;
   const applied = initialDraft(current, defaults, full);
@@ -84,13 +83,15 @@ export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, d
     setModels(null);
     setError(null);
     setShowInfo(false);
+    setEmptyField(null);
     const id = ++requestId.current;
     const request = usage.size ? getCriterios([...usage.keys()]) : postCriterios(matches ?? []);
     request
       .then((list) => {
         if (id !== requestId.current) return;
         const used = list.filter((m) => m.criterios.some((c) => c.id && TRAINED_IDS.has(c.id)));
-        setDraft(used.length ? initialDraft(current, defaultShares(used, usage), fullWeights(used, usage)) : applied);
+        const preset = matches ? TOTOBOLA_DEFAULTS : defaultShares(used, usage);
+        setDraft(initialDraft(current, preset, fullWeights(used, usage)));
         setModels(list);
       })
       .catch((e) => {
@@ -99,7 +100,6 @@ export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, d
   }
 
   function apply(next: Shares | null) {
-    // Choosing the predefined shares again is the same as resetting: back to the validated models.
     const reset = next === null || sameShares(next, defaults);
     const multiplicadores = reset ? {} : sharesToMultipliers(next, full);
     onApply?.({
@@ -142,9 +142,6 @@ export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, d
         {models && editable && (
           <>
             <p className="hint">
-              {covered
-                ? `Os pesos aplicam-se a ${covered} ${covered === 1 ? "jogo com modelo treinado" : "jogos com modelos treinados"}. `
-                : "Sem jogos completos em aberto, usamos a Primeira Liga como referência. "}
               Ao ajustar um peso, os restantes repartem a diferença para manter o total em 100%.
             </p>
             <div className="criteria-grid">
@@ -168,7 +165,36 @@ export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, d
                         value={draft[id] ?? 0}
                         onChange={(e) => setDraft(setShare(draft, id, Number(e.target.value)))}
                       />
-                      <output htmlFor={`share-${id}`}>{draft[id] ?? 0}%</output>
+                      <div className="share-value">
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          aria-label={`Peso de ${LABEL[id]} em percentagem`}
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={emptyField === id ? "" : draft[id] ?? 0}
+                          onFocus={(e) => {
+                            beforeTyping.current = draft;
+                            e.currentTarget.select();
+                          }}
+                          onChange={(e) => {
+                            const value = e.currentTarget.valueAsNumber;
+                            if (!Number.isFinite(value)) {
+                              setEmptyField(id);
+                              return;
+                            }
+                            setEmptyField(null);
+                            // Redistribuir a partir dos pesos iniciais evita arredondamentos a cada algarismo.
+                            setDraft(setShare(beforeTyping.current, id, value));
+                          }}
+                          onBlur={() => setEmptyField(null)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.currentTarget.blur();
+                          }}
+                        />
+                        <span aria-hidden>%</span>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -233,11 +259,10 @@ export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, d
                 <div>
                   <dt>Personalizar</dt>
                   <dd>
-                    Nos últimos 1000 jogos elegíveis de cada modelo, medimos a soma das variações absolutas de 1, X e 2
-                    ao neutralizar cada critério. Normalizamos as médias para 100% e ponderamos cada modelo pelo número
-                    de jogos do boletim que prevê. Um critério a 0% nas previsões predefinidas só passa a
-                    contar quando lhe dás peso. O efeito de cada alteração é medido num modelo que usa os cinco
-                    critérios e somado à previsão predefinida.
+                    Os pesos definem a influência pretendida de cada critério. Para os aplicar, medimos quanto variam
+                    as probabilidades de 1, X e 2 ao neutralizar cada critério em até 1000 jogos anteriores.
+                    Ponderamos cada modelo pelo número de jogos que prevê no boletim. Os jogos com Elo direto ou
+                    estimativa de recurso ficam fora deste ajuste.
                   </dd>
                 </div>
               </dl>
@@ -247,7 +272,6 @@ export function CriteriaDialog({ matches, usage, hasDouble, criteria, onApply, d
               {sources.map((dados) => (
                 <p key={dados}>Dados: {dados}</p>
               ))}
-              <p>{WEIGHT_NOTE}</p>
             </footer>
           </>
         )}

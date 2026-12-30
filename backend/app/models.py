@@ -68,6 +68,7 @@ class ResultProbabilities(BaseModel):
     probs_modelo: list[float] | None = None  # model's 1/X/2 before applying a "dupla"
     modelo: str = ""  # which model produced the probabilities (or "fixo")
     low_confidence: bool = False  # no historical data for these teams: rough heuristic only
+    historico_ate: list[date] | None = None  # casa, visitante
     # Goal markets (only if model supports them and backtest shows they beat league frequency).
     prob_over25: float | None = None  # P(3+ goals)
     prob_btts: float | None = None  # P(both teams score)
@@ -145,6 +146,7 @@ class UltimoSorteio(BaseModel):
     ordem_saida: list[int]
     premios: list[PrizeTier]
     arquivado: bool = False
+    data_prevista: date | None = None
     anterior: "UltimoSorteio | None" = None  # the draw before this one
 
 
@@ -163,6 +165,7 @@ class UltimoConcursoTotobola(BaseModel):
     resultados: list[TotobolaResultado]
     premios: list[PrizeTier]
     arquivado: bool = False
+    data_prevista: date | None = None
     anterior: "UltimoConcursoTotobola | None" = None  # the contest before this one
 
 
@@ -303,6 +306,7 @@ class UltimoBilhete(BaseModel):
     sequencias_digitos: int  # 4 for Lotaria Clássica, 2 for Lotaria Popular
     sequencias: list[str]  # win when the ticket ends with one of them
     arquivado: bool = False
+    data_prevista: date | None = None
     anterior: "UltimoBilhete | None" = None  # the draw before this one
 
 
@@ -332,6 +336,7 @@ class UltimoCodigo(BaseModel):
     codigos: list[str]  # every winning code; a ticket wins when its code is one of them
     premios: list[PrizeTier]
     arquivado: bool = False
+    data_prevista: date | None = None
     anterior: "UltimoCodigo | None" = None  # the draw before this one
 
 
