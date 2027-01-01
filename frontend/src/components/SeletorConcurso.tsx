@@ -18,7 +18,8 @@ export function SeletorConcurso({ sorteio, valor, escolher, disabled }: Props) {
   return (
     <label className="seletor-concurso">
       Concurso
-      <select value={valor} onChange={(e) => escolher(e.target.value)} disabled={disabled}>
+      <select value={valor ?? ""} onChange={(e) => escolher(e.target.value)} disabled={disabled}>
+        {!valor && <option value="" disabled>Seleciona novamente o concurso</option>}
         {concursos.map((c) => (
           <option key={c.concurso} value={c.concurso}>
             {c.concurso.split(" - ")[0]} · {formatDate(c.data_sorteio)}

@@ -252,3 +252,11 @@ export interface ConferirCodigoResponse {
   codigo: string;
   premio: PrizeTier | null;
 }
+
+export interface ConferenciaRaspadinha {
+  estado: "premio" | "sem_premio" | "inconclusivo";
+  regra: string;
+  observacao: string;
+  premios: { motivo: string; centimos: number }[];
+  total_centimos: number | null;
+}

@@ -285,16 +285,25 @@ def _archived_result(key, fetch, game, model):
         return load()
 
     instant = datetime.fromisoformat(archive.now())
-    saved, direct, window = archive.read_result(game, model, instant)
-    if saved:
-        direct = direct or bool(archive.missing_result(window, saved))
-        if not saved.premios and archive.result_date(saved) >= window.check:
-            direct = True
+    saved, window = archive.read_result(game, model, instant)
+    if saved and not archive.missing_result(window, saved):
+        check_special = game in draw_schedule.SPECIAL and archive.result_date(saved) < window.check
+        missing_prizes = not saved.premios and archive.result_date(saved) >= window.check
+        if not check_special and not missing_prizes:
+            return saved
+    else:
+        check_special = False
 
     def current():
         # Uma janela nova deve invalidar uma resposta obtida antes do sorteio.
         cache_key = f"{key}:{game}:{window.expected or window.check}"
-        result = _result_cache.get_or_set(cache_key, load)
+        # Não reutilizar uma falha ou uma resposta desatualizada na mesma janela.
+        if saved and archive.missing_result(window, saved):
+            result = load()
+        else:
+            result = _result_cache.get_or_set(cache_key, load)
+            if archive.missing_result(window, result) or not result.premios:
+                _result_cache.discard(cache_key)
         if not saved:
             return result
         if archive.result_date(result) < archive.result_date(saved):
@@ -306,11 +315,14 @@ def _archived_result(key, fetch, game, model):
                 return result.model_copy(update={"anterior": saved.anterior})
         return result
 
-    if not direct and game in draw_schedule.SPECIAL and archive.result_date(saved) < window.check:
+    try:
         # Sem concurso anunciado, procurar novidades uma vez por janela, sem presumir um sorteio.
-        result = archive.prefer_source(saved, True, lambda: _special_checks.get_or_set(f"{game}:{window.check}", current))
-    else:
-        result = archive.prefer_source(saved, direct, current)
+        result = _special_checks.get_or_set(f"{game}:{window.check}", current) if check_special else current()
+    except Exception:
+        if not saved:
+            raise
+        logging.warning("Fonte indisponível. A usar o arquivo de %s.", game, exc_info=True)
+        result = saved
     missing = archive.missing_result(window, result)
     if missing:
         return result.model_copy(update={"data_prevista": missing})

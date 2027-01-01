@@ -1,5 +1,7 @@
 # Roteiro
 
+> Para a configuração atual, consultar o [guia de publicação e plano móvel](google-dominio-publicidade-apps.md). As referências anteriores a preços, estado do domínio e publicidade são históricas. O endereço principal usa www.
+
 #api apoio
 https://dashboard.api-football.com/soccer/widgets
 

@@ -1,5 +1,7 @@
 # Plano 5 — Anúncios e apoios (Buy Me a Coffee)
 
+> Para a configuração atual, consultar o [guia de publicação e plano móvel](google-dominio-publicidade-apps.md). As referências anteriores a preços, estado do domínio e publicidade são históricas. O endereço principal usa www.
+
 ## Donativos — ✅ feito
 O rodapé tem o botão **"☕ Apoiar o projeto"**, a apontar para buymeacoffee.com/desdobra1x2 (`VITE_BUYMEACOFFEE_URL` em `frontend/.env.local`). Decidido usar só Buy Me a Coffee, sem PayPal. Falta só pôr a mesma variável nas variáveis de ambiente do Vercel quando publicares (plano 3).
 

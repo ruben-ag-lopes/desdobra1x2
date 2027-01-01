@@ -58,14 +58,10 @@ Os horários em `app/services/draw_schedule.py` indicam quando começar a verifi
 
 A API verifica a última data prevista em qualquer dia da semana. Na quinta-feira, por exemplo, se o último Euromilhões guardado for o de sexta, falta o de terça. A API também procura uma lacuna entre os dois resultados mais recentes e verifica os dois últimos concursos anunciados no calendário. Um concurso publicado pode antecipar a verificação.
 
-Se faltar um resultado, a API tenta a Santa Casa mesmo antes dos três dias de falhas. A cache de resultados dura cinco minutos e muda de chave a cada nova janela. Se a lacuna persistir, a resposta inclui a data em falta em `data_prevista`. A conferência exige então o identificador do concurso. O workflow verifica as mesmas datas antes de assinalar sucesso.
+Se o arquivo tiver um resultado em atraso, cada pedido do último concurso consulta diretamente a Santa Casa, mesmo após um erro ou uma resposta antiga na mesma janela. Se a lacuna persistir, a resposta inclui a data em falta em `data_prevista`. A conferência exige então o identificador do concurso. O workflow verifica as mesmas datas antes de assinalar sucesso.
+
+Com a página visível, a interface volta a verificar o resultado a cada minuto em caso de erro, data pendente ou falta de prémios. Nos restantes casos verifica de 15 em 15 minutos e ao regressar à página. Se a fonte estiver inacessível a partir do servidor, o aviso permite abrir diretamente a página oficial do jogo.
 
 Nos jogos extraordinários, a janela serve para consultar a fonte. Só uma data oficial guardada permite indicar um resultado em falta. A hora de verificação do Totobola é uma estimativa operacional, pois depende do fim dos jogos. [Horários da Santa Casa](https://www.jogossantacasa.pt/web/SCMediador/verDetalhe?contentId=54) · [Totoloto](https://www.jogossantacasa.pt/web/SCInstitucional/verDetalhe?contentId=36) · [Totobola](https://www.jogossantacasa.pt/web/SCInstitucional/verDetalhe?contentId=39) · [M1lhão](https://www.jogossantacasa.pt/html/QRCodeJSC/landings/LP-milhao.html)
-
-## Leitura direta após falhas consecutivas
-
-A tarefa `registar-estado` usa o mesmo segredo `DATABASE_URL` e cria a tabela `sync_sorteios` na primeira execução. Regista o resultado da recolha na data de Lisboa, incluindo falhas nas verificações de rede. Um sucesso no servidor principal ou no alternativo prevalece sobre as falhas do mesmo dia. As raspadinhas são independentes. A contagem começa com a primeira execução que registar o estado. Dias sem registo interrompem uma sequência ainda incompleta.
-
-Ao registar a falha do terceiro dia consecutivo, a API passa a dar prioridade à Santa Casa nas consultas de calendários, jogos, resultados e prémios. Usa a cache em memória dos extratores e guarda os dados obtidos. Se a fonte falhar, usa o arquivo disponível. Uma visita pode atualizar os dados, mas só uma recolha bem-sucedida do workflow repõe a prioridade da base de dados. A tarefa continua a correr nos horários habituais.
 
 As consultas passam pela API na Vercel. Se a ligação da Vercel à Santa Casa também falhar, o último resultado guardado pode ficar desatualizado. As visitas recuperam o concurso mais recente e o anterior quando disponíveis. Para recuperar lacunas mais antigas usa `--historico`.

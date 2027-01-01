@@ -1,6 +1,8 @@
+import { useResultado } from "../useResultado";
 import { GameHeading } from "../components/GameHeading";
+import { concursoDisponivel } from "../components/concurso";
 import { SeletorConcurso } from "../components/SeletorConcurso";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { conferirCodigo, getUltimoCodigo, type CodeGame } from "../api/client";
 import type { ConferirCodigoResponse, UltimoCodigo } from "../api/types";
 import { formatDate, mensagemErro } from "../format";
@@ -14,7 +16,7 @@ interface Props {
 function UltimoCodigoCard({ sorteio, anterior = false }: { sorteio: UltimoCodigo; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
-      {!anterior && <ResultadoPendente data={sorteio.data_prevista} />}
+      {!anterior && <ResultadoPendente game={sorteio.game} data={sorteio.data_prevista} />}
       <h3>
         {anterior ? "Sorteio anterior" : "Último sorteio"}: {sorteio.concurso} — {formatDate(sorteio.data_sorteio)}
       </h3>
@@ -66,20 +68,13 @@ function ResultadoCodigo({ r }: { r: ConferirCodigoResponse }) {
 }
 
 export function CodigoTab({ game, title }: Props) {
-  const [sorteio, setSorteio] = useState<UltimoCodigo | null>(null);
-  const [sorteioError, setSorteioError] = useState<string | null>(null);
+  const [sorteio, sorteioError] = useResultado(game, getUltimoCodigo);
   const [codigo, setCodigo] = useState("");
   const [escolha, setEscolha] = useState("");
-  const concurso = escolha || sorteio?.concurso;
+  const concurso = concursoDisponivel(sorteio, escolha);
   const [resultado, setResultado] = useState<ConferirCodigoResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    getUltimoCodigo(game)
-      .then(setSorteio)
-      .catch((e) => setSorteioError(mensagemErro(e)));
-  }, [game]);
 
   async function handleConferir(e: React.FormEvent) {
     e.preventDefault();

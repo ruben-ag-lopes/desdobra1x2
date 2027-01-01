@@ -701,6 +701,58 @@ tr:nth-child(even):not(.fixed, .double) {
     max-width: calc(5 * var(--ball) + var(--space-4));
   }
 }
+.patrocinio {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-6);
+  padding: var(--space-4);
+  border-block: var(--line) solid var(--border);
+}
+.conferir-raspadinha {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--line) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.conferir-raspadinha h3,
+.conferir-raspadinha label,
+.foto-acoes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.foto-acoes {
+  flex-wrap: wrap;
+}
+.conferir-raspadinha canvas {
+  max-width: 100%;
+  max-height: 55vh;
+  margin: auto;
+  border-radius: var(--radius-sm);
+  cursor: crosshair;
+  touch-action: none;
+}
+.conferir-raspadinha input[type="checkbox"] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  accent-color: var(--game-accent);
+}
+.foto-resultado {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--tint);
+  border-radius: var(--radius-sm);
+}
+.foto-resultado h4 {
+  font-size: var(--text-lg);
+  color: var(--accent);
+}
 .raspadinhas-catalogo ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

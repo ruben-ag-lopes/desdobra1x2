@@ -57,6 +57,29 @@ class ScheduleTest(unittest.TestCase):
 
 
 class ArchiveTest(unittest.TestCase):
+    @patch.object(draws, "now", return_value="2027-01-01T12:00:00")
+    def test_eurodreams_recovers_on_next_visit_across_year_boundary(self, _):
+        from app.models import UltimoSorteio
+
+        old = UltimoSorteio(game="eurodreams", concurso="104/2026", data_sorteio="2026-12-28",
+                            chave=[14, 19, 21, 31, 32, 35], chave_extra=[4], ordem_saida=[],
+                            premios=[dict(nome="1.º", vencedores_total=0, valor="100 €")])
+        fresh = old.model_copy(update={"concurso": "105/2026", "data_sorteio": date(2026, 12, 31)})
+        draws.save(old)
+        url = "/api/lotteries/eurodreams/ultimo-sorteio"
+        client = TestClient(app)
+        responses = [old, httpx.ConnectTimeout("timeout"), fresh]
+        with patch.object(results, "_fetch_ultimo_sorteio", side_effect=responses) as source:
+            for _ in range(2):
+                self.assertEqual(client.get(url).json()["data_prevista"], "2026-12-31")
+            recovered = client.get(url).json()
+            self.assertEqual(recovered["concurso"], "105/2026")
+            self.assertIsNone(recovered["data_prevista"])
+            archived = client.get(url).json()
+            self.assertEqual(archived["anterior"]["concurso"], "104/2026")
+            self.assertEqual(archived["concurso"], "105/2026")
+            self.assertEqual(source.call_count, 3)
+
     def test_thursday_missing_tuesday_and_recovery_after_friday(self):
         from app.models import UltimoSorteio
 
@@ -68,7 +91,6 @@ class ArchiveTest(unittest.TestCase):
         with patch.object(draws, "now", return_value="2026-12-31T14:00:00") as now, \
                 patch.object(results._result_cache, "_store", {}), \
                 patch.object(results, "_fetch_ultimo_sorteio", side_effect=[friday, next_friday, next_friday]) as fetch:
-            draws.record_sync(True)
             client = TestClient(app)
             url = "/api/lotteries/euromilhoes/ultimo-sorteio"
             self.assertEqual(client.get(url).json()["data_prevista"], "2026-12-29")
@@ -76,7 +98,6 @@ class ArchiveTest(unittest.TestCase):
             draws.save(next_friday)
             self.assertEqual(client.get(url).json()["data_prevista"], "2026-12-29")
             next_friday.anterior = tuesday
-            results._result_cache._store.clear()
             refreshed = client.get(url).json()
             self.assertIsNone(refreshed["data_prevista"])
             self.assertEqual(refreshed["anterior"]["concurso"], "104/2026")
@@ -101,7 +122,7 @@ class ArchiveTest(unittest.TestCase):
                 previous = draws.result_window(game, instant - timedelta(seconds=1), run=run)
                 self.assertNotEqual(previous.expected, window.expected)
 
-    def test_stale_result_retries_even_after_success_and_marks_unconfirmed(self):
+    def test_stale_result_retries_and_marks_unconfirmed(self):
         from app.models import UltimoSorteio
 
         old = UltimoSorteio(game="euromilhoes", concurso="104/2026", data_sorteio="2026-12-29",
@@ -111,17 +132,16 @@ class ArchiveTest(unittest.TestCase):
         with patch.object(draws, "now", return_value="2027-01-01T20:00:00") as now, \
                 patch.object(results._result_cache, "_store", {}), \
                 patch.object(results, "_fetch_ultimo_sorteio", side_effect=[old, fresh]) as source:
-            draws.record_sync(True)
             pending = results.get_ultimo_sorteio(old.game)
             self.assertEqual(pending.data_prevista, date(2027, 1, 1))
             self.assertIsNone(draws.latest_results(old.game, UltimoSorteio).data_prevista)
             with self.assertRaisesRegex(RuntimeError, "por confirmar"), patch.object(sync_draws, "now", now):
                 sync_draws.verify_result(old)
-            results._result_cache._store.clear()
             self.assertIsNone(results.get_ultimo_sorteio(old.game).data_prevista)
             self.assertEqual(source.call_count, 2)
 
-    def test_three_failed_days_then_recovery(self):
+
+    def test_missing_result_falls_back_to_archive_then_recovers(self):
         from app.models import UltimoSorteio
 
         old = UltimoSorteio(game="totoloto", concurso="104/2026", data_sorteio="2026-12-30",
@@ -129,50 +149,21 @@ class ArchiveTest(unittest.TestCase):
                             premios=[dict(nome="1.º", vencedores_total=1, valor="100 €")])
         fresh = old.model_copy(update={"concurso": "01/2027", "data_sorteio": date(2027, 1, 2)})
         draws.save(old)
-        with patch.object(draws, "now") as now, patch.object(results._result_cache, "_store", {}), \
+        with patch.object(draws, "now", return_value="2027-01-02T20:29:59") as now, \
+                patch.object(results._result_cache, "_store", {}), \
                 patch.object(results, "_fetch_ultimo_sorteio", side_effect=[httpx.ReadTimeout("timeout"), fresh]) as source:
-            for day in ("2026-12-31", "2027-01-01"):
-                now.return_value = day
-                draws.record_sync(False)
-                draws.record_sync(False)
-                self.assertTrue(results.get_ultimo_sorteio(old.game).arquivado)
+            self.assertTrue(results.get_ultimo_sorteio(old.game).arquivado)
             source.assert_not_called()
-            now.return_value = "2027-01-02"
-            draws.record_sync(False)
-            self.assertEqual(results.get_ultimo_sorteio(old.game).concurso, old.concurso)
-            self.assertEqual(source.call_count, 1)
-            results._result_cache._store.clear()
+            now.return_value = "2027-01-02T20:30:00"
+            fallback = results.get_ultimo_sorteio(old.game)
+            self.assertTrue(fallback.arquivado)
+            self.assertEqual(fallback.data_prevista, fresh.data_sorteio)
             self.assertEqual(results.get_ultimo_sorteio(old.game), fresh)
             cached = results.get_ultimo_sorteio(old.game)
-            self.assertFalse(cached.arquivado)
-            self.assertEqual(cached.concurso, fresh.concurso)
+            self.assertTrue(cached.arquivado)
             self.assertEqual(cached.anterior.concurso, old.concurso)
+            self.assertIsNone(cached.data_prevista)
             self.assertEqual(source.call_count, 2)
-            draws.record_sync(True)
-            draws.record_sync(False)
-            self.assertTrue(results.get_ultimo_sorteio(old.game).arquivado)
-            self.assertEqual(source.call_count, 2)
-
-    def test_interrupted_streak_and_calendar_fallback(self):
-        draws.save(self.draw)
-        items = [FixtureInfo(home_team="A", away_team="B")]
-        with patch.object(draws, "now") as now, patch.object(calendar, "_fetch_totobola_draws", return_value=[]), \
-                patch.object(calendar, "_fetch_contest_matches", return_value=[]) as matches:
-            for day in ("2026-12-26", "2026-12-28", "2026-12-29"):
-                now.return_value = day
-                draws.record_sync(False)
-            draws.fixtures("123", items)
-            self.assertEqual(calendar.get_contest_matches("123"), items)
-            matches.assert_not_called()
-            now.return_value = "2026-12-30"
-            draws.record_sync(False)
-            self.assertEqual(calendar.get_contest_matches("123"), items)
-            matches.assert_called_once()
-            self.assertTrue(calendar.get_totobola_draws()[0].arquivado)
-            draws.record_sync(True)
-            self.assertEqual(calendar.get_contest_matches("123"), items)
-            matches.assert_called_once()
-
     @patch.object(sync_draws, "now", return_value="2027-01-01T20:00:00")
     def test_partial_update_preserves_prizes_and_accepts_correction(self, _):
         from app.models import UltimoSorteio

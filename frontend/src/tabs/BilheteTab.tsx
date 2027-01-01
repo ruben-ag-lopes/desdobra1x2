@@ -1,4 +1,6 @@
+import { useResultado } from "../useResultado";
 import { GameHeading } from "../components/GameHeading";
+import { concursoDisponivel } from "../components/concurso";
 import { SeletorConcurso } from "../components/SeletorConcurso";
 import { FrequenciaTable } from "../components/FrequenciaTable";
 import { useEffect, useState } from "react";
@@ -16,7 +18,7 @@ interface Props {
 function UltimoBilheteCard({ sorteio, anterior = false }: { sorteio: UltimoBilhete; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
-      {!anterior && <ResultadoPendente data={sorteio.data_prevista} />}
+      {!anterior && <ResultadoPendente game={sorteio.game} data={sorteio.data_prevista} />}
       <h3>
         {anterior ? "Sorteio anterior" : "Último sorteio"}: {sorteio.nome_sorteio}
       </h3>
@@ -79,11 +81,10 @@ function ResultadoBilhete({ r }: { r: ConferirBilheteResponse }) {
 export function BilheteTab({ game, title }: Props) {
   const [frequencia, setFrequencia] = useState<import("../api/types").FrequenciaResponse | null>(null);
   const [frequencyError, setFrequencyError] = useState(false);
-  const [sorteio, setSorteio] = useState<UltimoBilhete | null>(null);
-  const [sorteioError, setSorteioError] = useState<string | null>(null);
+  const [sorteio, sorteioError] = useResultado(game, getUltimoBilhete);
   const [bilhete, setBilhete] = useState("");
   const [escolha, setEscolha] = useState("");
-  const concurso = escolha || sorteio?.concurso;
+  const concurso = concursoDisponivel(sorteio, escolha);
   const [resultado, setResultado] = useState<ConferirBilheteResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -100,9 +101,6 @@ export function BilheteTab({ game, title }: Props) {
       .catch(() => {
         if (active) setFrequencyError(true);
       });
-    getUltimoBilhete(game)
-      .then(setSorteio)
-      .catch((e) => setSorteioError(mensagemErro(e)));
     return () => {
       active = false;
     };

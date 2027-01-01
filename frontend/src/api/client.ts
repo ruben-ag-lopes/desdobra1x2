@@ -37,6 +37,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return resp.json();
 }
 
+export function acessoRaspadinha(senha: string, signal: AbortSignal) {
+  return request<{ instrucoes: string; formato: object }>("/api/raspadinhas/acesso", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + encodeURIComponent(senha) },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+}
+
 export function getCatalogoRaspadinhas(): Promise<import("../tabs/catalogoRaspadinhas").CatalogoRaspadinhas | null> {
   return request("/api/raspadinhas/catalogo");
 }

@@ -20,6 +20,7 @@ import { useState } from "react";
 import "./App.css";
 import logo from "./assets/logo.webp";
 import { SupportFooter } from "./components/SupportFooter";
+import { Patrocinio } from "./components/Patrocinio";
 import { FutebolTab } from "./tabs/FutebolTab";
 import { BilheteTab } from "./tabs/BilheteTab";
 import { CodigoTab } from "./tabs/CodigoTab";
@@ -175,6 +176,7 @@ function App() {
         {active === "chuva_milionarios" && <CodigoTab game="chuva_milionarios" title="Chuva de Milionários" />}
       </main>
 
+      {active !== "raspadinhas" && <Patrocinio />}
       <SupportFooter />
       <Analytics />
       <SpeedInsights />

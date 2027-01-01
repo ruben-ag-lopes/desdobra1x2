@@ -1,5 +1,7 @@
 # Guia das tuas ações
 
+> Para a configuração atual, consultar o [guia de publicação e plano móvel](google-dominio-publicidade-apps.md). As referências anteriores a preços, estado do domínio e publicidade são históricas. O endereço principal usa www.
+
 Só tu podes criar contas, aceitar termos e pagar. Este guia diz o que fazer, pela ordem que desbloqueia mais trabalho, e o que me enviar depois. **Nunca me envies palavras-passe. Chaves de API e tokens também não os colo em ficheiros que vão para o Git**: guardam-se em `backend/.env` (já ignorado pelo Git) e nas variáveis do Vercel.
 
 ## 1. GitHub — ✅ feito

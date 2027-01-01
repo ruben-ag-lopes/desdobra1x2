@@ -1,3 +1,4 @@
+import { useResultado } from "../useResultado";
 import { useEffect, useState } from "react";
 import { generateLotteryTickets, getFrequencia, getLotteryDraw, getUltimoSorteio } from "../api/client";
 import { FrequenciaTable } from "../components/FrequenciaTable";
@@ -26,7 +27,7 @@ function formatNumber(n: number): string {
 function UltimoSorteioCard({ sorteio, anterior = false }: { sorteio: UltimoSorteio; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
-      {!anterior && <ResultadoPendente data={sorteio.data_prevista} />}
+      {!anterior && <ResultadoPendente game={sorteio.game} data={sorteio.data_prevista} />}
       <h3>
         {anterior ? "Sorteio anterior" : "Último sorteio"}: concurso {sorteio.concurso} —{" "}
         {formatDate(sorteio.data_sorteio)}
@@ -76,8 +77,7 @@ export function LotteryTab({ game, title }: Props) {
   const [draw, setDraw] = useState<Draw | null | undefined>(undefined);
   const [drawError, setDrawError] = useState<string | null>(null);
   const [drawAttempt, setDrawAttempt] = useState(0);
-  const [sorteio, setSorteio] = useState<UltimoSorteio | null>(null);
-  const [sorteioError, setSorteioError] = useState<string | null>(null);
+  const [sorteio, sorteioError] = useResultado(game, getUltimoSorteio);
   const [frequencia, setFrequencia] = useState<FrequenciaResponse | null>(null);
   const [frequenciaError, setFrequenciaError] = useState(false);
 
@@ -97,9 +97,6 @@ export function LotteryTab({ game, title }: Props) {
   }, [game, drawAttempt]);
 
   useEffect(() => {
-    getUltimoSorteio(game)
-      .then(setSorteio)
-      .catch((e) => setSorteioError(mensagemErro(e)));
     getFrequencia(game)
       .then(setFrequencia)
       .catch(() => setFrequenciaError(true));

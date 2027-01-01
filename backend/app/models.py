@@ -4,6 +4,22 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
+class PremioRaspadinha(BaseModel, extra="forbid", strict=True):
+    motivo: str = Field(min_length=3, max_length=250)
+    centimos: int = Field(gt=0)
+
+
+class LeituraRaspadinha(BaseModel, extra="forbid", strict=True):
+    completa: bool
+    instrucoes_legiveis: bool
+    areas_legiveis: bool
+    estado: Literal["premio", "sem_premio", "inconclusivo"]
+    regra: str = Field(max_length=600)
+    observacao: str = Field(min_length=3, max_length=800)
+    premios: list[PremioRaspadinha] = Field(max_length=100)
+    total_centimos: int = Field(ge=0)
+
+
 class Draw(BaseModel):
     """A single upcoming/active draw or matchday for a game."""
 

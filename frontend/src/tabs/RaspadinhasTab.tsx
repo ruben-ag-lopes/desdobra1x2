@@ -1,4 +1,5 @@
 import { GameHeading } from "../components/GameHeading";
+import { ConferirRaspadinha } from "../components/ConferirRaspadinha";
 import { useEffect, useState } from "react";
 import { noticiasRecentes } from "./raspadinhas";
 import { catalogo as inicial, porPreco, type CatalogoRaspadinhas } from "./catalogoRaspadinhas";
@@ -29,6 +30,7 @@ export function RaspadinhasTab() {
   return (
     <div className="tab-content">
       <GameHeading title="Raspadinhas" />
+      <ConferirRaspadinha />
       <details className="raspadinhas-catalogo">
         <summary>Raspadinhas disponíveis nos pontos de venda ({catalogo.jogos.length})</summary>
         <p className="hint">

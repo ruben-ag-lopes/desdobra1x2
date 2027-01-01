@@ -1,3 +1,4 @@
+import { concursoDisponivel } from "../components/concurso";
 import { SeletorConcurso } from "../components/SeletorConcurso";
 import { useRef, useState } from "react";
 import { conferirAposta } from "../api/client";
@@ -56,7 +57,7 @@ export function ConferirAposta({ game, sorteio }: Props) {
   // One box per number: the main numbers first, then the extra ones.
   const [valores, setValores] = useState<string[]>(Array(numeros + extra).fill(""));
   const [escolha, setEscolha] = useState("");
-  const concurso = escolha || sorteio?.concurso;
+  const concurso = concursoDisponivel(sorteio, escolha);
   const [resultado, setResultado] = useState<ConferirResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

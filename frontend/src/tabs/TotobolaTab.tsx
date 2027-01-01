@@ -1,3 +1,4 @@
+import { useResultado } from "../useResultado";
 import { Check, PencilLine, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -33,7 +34,7 @@ function formatNumber(n: number): string {
 function UltimoConcursoCard({ concurso, anterior = false }: { concurso: UltimoConcursoTotobola; anterior?: boolean }) {
   return (
     <div className="ultimo-sorteio">
-      {!anterior && <ResultadoPendente data={concurso.data_prevista} />}
+      {!anterior && <ResultadoPendente game={concurso.game} data={concurso.data_prevista} />}
       <h3>
         {anterior ? "Concurso anterior" : "Último concurso"}: {concurso.concurso} — {formatDate(concurso.data_concurso)}
       </h3>
@@ -160,8 +161,7 @@ export function TotobolaTab({ game, title }: Props) {
   const [resumo, setResumo] = useState<string | null>(null);
   const [resumoLoading, setResumoLoading] = useState(false);
   const [resumoError, setResumoError] = useState<string | null>(null);
-  const [ultimoConcurso, setUltimoConcurso] = useState<UltimoConcursoTotobola | null>(null);
-  const [ultimoConcursoError, setUltimoConcursoError] = useState<string | null>(null);
+  const [ultimoConcurso, ultimoConcursoError] = useResultado(game, getUltimoConcursoTotobola);
 
   useEffect(() => {
     let active = true;
@@ -183,12 +183,6 @@ export function TotobolaTab({ game, title }: Props) {
       .then((r) => setResumoDisponivel(r.disponivel))
       .catch(() => setResumoDisponivel(false));
   }, []);
-
-  useEffect(() => {
-    getUltimoConcursoTotobola(game)
-      .then(setUltimoConcurso)
-      .catch((e) => setUltimoConcursoError(mensagemErro(e)));
-  }, [game]);
 
   const activeDraw = draws?.find((d) => d.game === game);
   const contestId = activeDraw?.contest_id ?? null;

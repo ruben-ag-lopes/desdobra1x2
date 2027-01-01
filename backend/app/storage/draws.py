@@ -6,7 +6,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -109,62 +109,16 @@ def active(games, *, run=None):
     return [draw for row in rows if (draw := Draw.model_validate_json(row[0])).game in games]
 
 
-def record_sync(success: bool):
-    """Um dia com alguma recolha bem sucedida interrompe a sequência de falhas."""
-    day = now()[:10]
-    with connection() as run:
-        run("""CREATE TABLE IF NOT EXISTS sync_sorteios (
-            dia TEXT PRIMARY KEY, sucesso INTEGER NOT NULL)""")
-        run("""INSERT INTO sync_sorteios (dia, sucesso) VALUES (?, ?)
-               ON CONFLICT (dia) DO UPDATE SET sucesso=excluded.sucesso
-               WHERE sync_sorteios.sucesso=0""", (day, int(success)))
-
-
-def direct_mode(run):
-    """Ativar após três dias consecutivos de falhas e manter até ao próximo sucesso."""
-    exists = ("SELECT to_regclass('public.sync_sorteios')" if os.getenv("DATABASE_URL")
-              else "SELECT 1 FROM sqlite_master WHERE name='sync_sorteios'")
-    if not (run(exists).fetchone() or [None])[0]:
-        return False
-    days = run("""SELECT dia FROM sync_sorteios WHERE dia >
-                  COALESCE((SELECT MAX(dia) FROM sync_sorteios WHERE sucesso=1), '')
-                  ORDER BY dia""").fetchall()
-    streak = 0
-    previous = None
-    for (day,) in days:
-        current = date.fromisoformat(day)
-        streak = streak + 1 if previous and current - previous == timedelta(days=1) else 1
-        if streak == 3:
-            return True
-        previous = current
-    return False
-
-
 def read_available(read, *args):
-    """Devolver o arquivo e indicar se a fonte deve ter prioridade."""
+    """A sincronização consulta sempre a fonte. A interface tenta primeiro o arquivo."""
     if strict_writes.get():
-        return None, True
-    saved = None
+        return None
     try:
         with connection() as run:
-            saved = read(*args, run=run)
-            return saved, not saved or direct_mode(run)
+            return read(*args, run=run)
     except Exception:
         log.exception("Falha na leitura do arquivo de sorteios")
-        return saved, True
-
-
-def prefer_source(saved, direct, fetch):
-    if not direct:
-        return saved
-    try:
-        fresh = fetch()
-    except Exception:
-        if not saved:
-            raise
-        log.warning("Fonte indisponível. A usar o arquivo de sorteios.", exc_info=True)
-        return saved
-    return fresh if fresh or saved is None else saved
+        return None
 
 
 def fixtures(contest_id, items=None, *, run=None):
@@ -224,13 +178,12 @@ def read_result(game, model, instant):
     def snapshot(*, run):
         return latest_results(game, model, run=run), result_window(game, instant, run=run)
 
-    snapshot_data, direct = read_available(snapshot)
-    if snapshot_data is None:
-        window = draw_schedule.ResultWindow(draw_schedule.check_date(game, instant),
-                                            draw_schedule.expected_date(game, instant))
-        return None, True, window
-    saved, window = snapshot_data
-    return saved, direct or not saved, window
+    snapshot_data = read_available(snapshot)
+    if snapshot_data is not None:
+        return snapshot_data
+    return None, draw_schedule.ResultWindow(
+        draw_schedule.check_date(game, instant), draw_schedule.expected_date(game, instant)
+    )
 
 
 def recent_results(game, limit=50):

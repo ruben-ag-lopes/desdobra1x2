@@ -11,7 +11,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.rate_limit import limiter
-from app.routers import feedback, futebol, lotteries, totobola
+from app.routers import feedback, futebol, lotteries, raspadinhas, totobola
 
 log = logging.getLogger("desdobra1x2")
 
@@ -64,6 +64,7 @@ app.include_router(totobola.router)
 app.include_router(lotteries.router)
 app.include_router(futebol.router)
 app.include_router(feedback.router)
+app.include_router(raspadinhas.router)
 
 
 @app.get("/api/sorteios/{jogo}")

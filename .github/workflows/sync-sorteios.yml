@@ -102,32 +102,3 @@ jobs:
     runs-on: ${{ vars.SORTEIOS_RUNNER_ALTERNATIVO || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     steps: *recolha
-  registar-estado:
-    needs: [resultados, resultados-alternativa]
-    if: always() && !cancelled()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install pydantic==2.9.2 "psycopg[binary]==3.3.11" tzdata==2026.6
-      - name: Registar o desfecho da recolha na Neon
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SUCESSO: ${{ needs.resultados-alternativa.result == 'success' || (needs.resultados.result == 'success' && needs.resultados.outputs.retry == 'false') }}
-        run: |
-          python - <<'PY'
-          import os
-          from app.storage.draws import record_sync
-
-          if not os.environ["DATABASE_URL"].strip():
-              raise SystemExit("Falta configurar DATABASE_URL.")
-          record_sync(os.environ["SUCESSO"] == "true")
-          PY

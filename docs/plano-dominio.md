@@ -1,5 +1,7 @@
 # Plano — Domínio (o mais barato possível no 1.º ano)
 
+> Para a configuração atual, consultar o [guia de publicação e plano móvel](google-dominio-publicidade-apps.md). As referências anteriores a preços, estado do domínio e publicidade são históricas. O endereço principal usa www.
+
 > Só plano: nada foi comprado nem configurado.
 
 ## Comparação final entre TLDs (decisão de 29/09/2026)
